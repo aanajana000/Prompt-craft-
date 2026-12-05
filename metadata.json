@@ -1,0 +1,6 @@
+{
+  "name": "PromptCraft",
+  "description": "PromptCraft — Professional AI Prompt Studio. Create structured, detailed prompts for AI image, video, coding, writing, and business workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

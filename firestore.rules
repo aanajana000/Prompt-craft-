@@ -1,0 +1,577 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Global Safety Net (Default Deny)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Hardened Helper Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 1 && slug.size() <= 96 && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'aanajaana00055443@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admin_roles/$(request.auth.uid))
+      );
+    }
+
+    function userExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function isBoundedStringList(listVal, maxItems) {
+      return listVal is list &&
+        listVal.size() <= maxItems &&
+        (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isBoundedMapList(listVal, maxItems) {
+      return listVal is list &&
+        listVal.size() <= maxItems &&
+        (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'status', 'createdAt', 'lastLoginAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'role', 'status', 'preferences', 'createdAt', 'lastLoginAt', 'updatedAt']) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
+        data.role in ['user', 'admin', 'moderator'] &&
+        data.status in ['active', 'suspended'] &&
+        (!('preferences' in data) || data.preferences is map) &&
+        data.createdAt is timestamp &&
+        data.lastLoginAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedPrompt(data, uid) {
+      return data.keys().hasAll(['ownerId', 'title', 'categoryId', 'promptText', 'isFavorite', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'categoryId', 'subcategoryId', 'templateId',
+          'folderId', 'promptText', 'negativePrompt', 'formValues', 'tags',
+          'isFavorite', 'wordCount', 'charCount', 'sourceHash', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == uid && isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
+        (!('subcategoryId' in data) || (data.subcategoryId is string && data.subcategoryId.size() <= 64)) &&
+        (!('templateId' in data) || (data.templateId is string && data.templateId.size() <= 128)) &&
+        (!('folderId' in data) || (data.folderId is string && data.folderId.size() <= 128)) &&
+        data.promptText is string && data.promptText.size() >= 1 && data.promptText.size() <= 25000 &&
+        (!('negativePrompt' in data) || (data.negativePrompt is string && data.negativePrompt.size() <= 4000)) &&
+        (!('formValues' in data) || data.formValues is map) &&
+        (!('tags' in data) || isBoundedStringList(data.tags, 15)) &&
+        data.isFavorite is bool &&
+        (!('wordCount' in data) || (data.wordCount is number && data.wordCount >= 0 && data.wordCount <= 10000)) &&
+        (!('charCount' in data) || (data.charCount is number && data.charCount >= 0 && data.charCount <= 30000)) &&
+        (!('sourceHash' in data) || (data.sourceHash is string && data.sourceHash.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHistoryEntry(data, uid) {
+      return data.keys().hasAll(['ownerId', 'title', 'categoryId', 'promptText', 'createdAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'categoryId', 'subcategoryId', 'promptText',
+          'negativePrompt', 'formValues', 'qualityScore', 'createdAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == uid && isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
+        (!('subcategoryId' in data) || (data.subcategoryId is string && data.subcategoryId.size() <= 64)) &&
+        data.promptText is string && data.promptText.size() >= 1 && data.promptText.size() <= 25000 &&
+        (!('negativePrompt' in data) || (data.negativePrompt is string && data.negativePrompt.size() <= 4000)) &&
+        (!('formValues' in data) || data.formValues is map) &&
+        (!('qualityScore' in data) || (data.qualityScore is number && data.qualityScore >= 0 && data.qualityScore <= 100)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFavoriteItem(data, uid) {
+      return data.keys().hasAll(['ownerId', 'itemType', 'itemId', 'title', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'itemType', 'itemId', 'title', 'categoryId', 'createdAt']) &&
+        data.ownerId is string && data.ownerId == uid && isValidId(data.ownerId) &&
+        data.itemType in ['template', 'prompt'] &&
+        data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() <= 64)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFolder(data, uid) {
+      return data.keys().hasAll(['ownerId', 'name', 'color', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'description', 'color', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == uid && isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        data.color is string && data.color.size() >= 1 && data.color.size() <= 32 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['slug', 'name', 'description', 'icon', 'enabled', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['slug', 'name', 'description', 'icon', 'accent', 'enabled', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        isValidSlug(data.slug) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.description is string && data.description.size() <= 400 &&
+        data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 48 &&
+        (!('accent' in data) || (data.accent is string && data.accent.size() <= 32)) &&
+        data.enabled is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubcategory(data) {
+      return data.keys().hasAll(['categoryId', 'slug', 'name', 'enabled', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['categoryId', 'slug', 'name', 'description', 'enabled', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
+        isValidSlug(data.slug) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        data.enabled is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll([
+          'slug', 'title', 'summary', 'categoryId', 'templateBody',
+          'featured', 'published', 'usageCount', 'version', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slug', 'title', 'summary', 'categoryId', 'subcategoryId', 'templateBody',
+          'defaultValues', 'tags', 'featured', 'published', 'usageCount',
+          'version', 'versions', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSlug(data.slug) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
+        (!('subcategoryId' in data) || (data.subcategoryId is string && data.subcategoryId.size() <= 64)) &&
+        data.templateBody is string && data.templateBody.size() >= 1 && data.templateBody.size() <= 15000 &&
+        (!('defaultValues' in data) || data.defaultValues is map) &&
+        (!('tags' in data) || isBoundedStringList(data.tags, 12)) &&
+        data.featured is bool &&
+        data.published is bool &&
+        data.usageCount is number && data.usageCount >= 0 && data.usageCount <= 100000000 &&
+        data.version is number && data.version >= 1 && data.version <= 10000 &&
+        (!('versions' in data) || isBoundedMapList(data.versions, 20)) &&
+        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTemplateField(data) {
+      return data.keys().hasAll(['categoryId', 'key', 'label', 'fieldType', 'required', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'categoryId', 'key', 'label', 'fieldType', 'placeholder', 'helpText',
+          'required', 'options', 'visibleWhenField', 'visibleWhenValue', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
+        data.key is string && data.key.size() >= 1 && data.key.size() <= 64 && data.key.matches('^[a-zA-Z0-9_]+$') &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 100 &&
+        data.fieldType in ['text', 'textarea', 'select', 'multiselect', 'number', 'toggle'] &&
+        (!('placeholder' in data) || (data.placeholder is string && data.placeholder.size() <= 300)) &&
+        (!('helpText' in data) || (data.helpText is string && data.helpText.size() <= 300)) &&
+        data.required is bool &&
+        (!('options' in data) || isBoundedStringList(data.options, 50)) &&
+        (!('visibleWhenField' in data) || (data.visibleWhenField is string && data.visibleWhenField.size() <= 64)) &&
+        (!('visibleWhenValue' in data) || (data.visibleWhenValue is string && data.visibleWhenValue.size() <= 120)) &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGeneratedLog(data) {
+      return data.keys().hasAll(['ownerId', 'categoryId', 'wordCount', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'categoryId', 'subcategoryId', 'templateId', 'wordCount', 'createdAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
+        (!('subcategoryId' in data) || (data.subcategoryId is string && data.subcategoryId.size() <= 64)) &&
+        (!('templateId' in data) || (data.templateId is string && data.templateId.size() <= 128)) &&
+        data.wordCount is number && data.wordCount >= 0 && data.wordCount <= 20000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminRole(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'permissions', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'permissions', 'grantedBy', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.role in ['super_admin', 'admin', 'moderator'] &&
+        isBoundedStringList(data.permissions, 20) &&
+        (!('grantedBy' in data) || (data.grantedBy is string && data.grantedBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSetting(data) {
+      return data.keys().hasAll(['key', 'siteName', 'guestModeEnabled', 'maintenanceMode', 'updatedAt']) &&
+        data.keys().hasOnly(['key', 'siteName', 'tagline', 'guestModeEnabled', 'maintenanceMode', 'announcement', 'updatedBy', 'updatedAt']) &&
+        data.key is string && data.key.size() >= 1 && data.key.size() <= 64 &&
+        data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 100 &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 240)) &&
+        data.guestModeEnabled is bool &&
+        data.maintenanceMode is bool &&
+        (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 400)) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'action', 'targetCollection', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'targetCollection', 'targetId', 'details', 'createdAt']) &&
+        data.actorUid is string && isValidId(data.actorUid) &&
+        (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 254)) &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.targetCollection is string && data.targetCollection.size() >= 1 && data.targetCollection.size() <= 64 &&
+        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+        (!('details' in data) || (data.details is string && data.details.size() <= 1000)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterUid', 'targetType', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['reporterUid', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        data.reporterUid is string && isValidId(data.reporterUid) &&
+        data.targetType in ['template', 'prompt', 'bug', 'other'] &&
+        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 1000 &&
+        data.status in ['open', 'reviewed', 'resolved'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Users & Private User Subcollections (PII Isolated)
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isVerifiedUser() &&
+        isOwner(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().email == request.auth.token.email &&
+        incoming().role == 'user' &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().lastLoginAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            isOwner(uid) &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferences', 'lastLoginAt', 'updatedAt'])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(uid) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+
+      match /saved_prompts/{promptId} {
+        allow get: if isValidId(uid) && isValidId(promptId) && isSignedIn() && (isOwner(uid) || isAdmin());
+        allow list: if isSignedIn() && ((isOwner(uid) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isValidId(uid) &&
+          isValidId(promptId) &&
+          isVerifiedUser() &&
+          isOwner(uid) &&
+          isValidSavedPrompt(incoming(), uid) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          userExists(uid);
+        allow update: if isValidId(uid) &&
+          isValidId(promptId) &&
+          isVerifiedUser() &&
+          isValidSavedPrompt(incoming(), uid) &&
+          (isOwner(uid) || isAdmin()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'categoryId', 'subcategoryId', 'templateId', 'folderId',
+            'promptText', 'negativePrompt', 'formValues', 'tags', 'isFavorite',
+            'wordCount', 'charCount', 'sourceHash', 'updatedAt'
+          ]) &&
+          userExists(uid);
+        allow delete: if isValidId(uid) && isValidId(promptId) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+      }
+
+      match /history/{historyId} {
+        allow get: if isValidId(uid) && isValidId(historyId) && isSignedIn() && (isOwner(uid) || isAdmin());
+        allow list: if isSignedIn() && ((isOwner(uid) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isValidId(uid) &&
+          isValidId(historyId) &&
+          isVerifiedUser() &&
+          isOwner(uid) &&
+          isValidHistoryEntry(incoming(), uid) &&
+          incoming().createdAt == request.time &&
+          userExists(uid);
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(historyId) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+      }
+
+      match /favorites/{favoriteId} {
+        allow get: if isValidId(uid) && isValidId(favoriteId) && isSignedIn() && (isOwner(uid) || isAdmin());
+        allow list: if isSignedIn() && ((isOwner(uid) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isValidId(uid) &&
+          isValidId(favoriteId) &&
+          isVerifiedUser() &&
+          isOwner(uid) &&
+          isValidFavoriteItem(incoming(), uid) &&
+          incoming().createdAt == request.time &&
+          userExists(uid);
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(favoriteId) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+      }
+
+      match /folders/{folderId} {
+        allow get: if isValidId(uid) && isValidId(folderId) && isSignedIn() && (isOwner(uid) || isAdmin());
+        allow list: if isSignedIn() && ((isOwner(uid) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isValidId(uid) &&
+          isValidId(folderId) &&
+          isVerifiedUser() &&
+          isOwner(uid) &&
+          isValidFolder(incoming(), uid) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          userExists(uid);
+        allow update: if isValidId(uid) &&
+          isValidId(folderId) &&
+          isVerifiedUser() &&
+          isValidFolder(incoming(), uid) &&
+          (isOwner(uid) || isAdmin()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'color', 'updatedAt']) &&
+          userExists(uid);
+        allow delete: if isValidId(uid) && isValidId(folderId) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Public Catalog Collections (Admin Managed)
+    // -------------------------------------------------------------------------
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().enabled == true || isAdmin());
+      allow list: if resource.data.enabled == true || isAdmin();
+      allow create: if isValidId(categoryId) &&
+        isAdmin() &&
+        isValidCategory(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId) &&
+        isAdmin() &&
+        isValidCategory(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['slug', 'name', 'description', 'icon', 'accent', 'enabled', 'sortOrder', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /subcategories/{subcategoryId} {
+      allow get: if isValidId(subcategoryId) && (existing().enabled == true || isAdmin());
+      allow list: if resource.data.enabled == true || isAdmin();
+      allow create: if isValidId(subcategoryId) &&
+        isAdmin() &&
+        isValidSubcategory(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(subcategoryId) &&
+        isAdmin() &&
+        isValidSubcategory(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'slug', 'name', 'description', 'enabled', 'sortOrder', 'updatedAt']);
+      allow delete: if isValidId(subcategoryId) && isAdmin();
+    }
+
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(templateId) &&
+        isAdmin() &&
+        isValidTemplate(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(templateId) &&
+        isValidTemplate(incoming()) &&
+        incoming().createdAt == existing().createdAt && (
+          (
+            isAdmin() &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'slug', 'title', 'summary', 'categoryId', 'subcategoryId', 'templateBody',
+              'defaultValues', 'tags', 'featured', 'published', 'usageCount',
+              'version', 'versions', 'updatedAt'
+            ])
+          ) ||
+          (
+            isVerifiedUser() &&
+            existing().published == true &&
+            incoming().updatedAt == existing().updatedAt &&
+            incoming().usageCount == existing().usageCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usageCount'])
+          )
+        );
+      allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    match /template_fields/{fieldId} {
+      allow get: if isValidId(fieldId);
+      allow list: if resource.data.categoryId is string;
+      allow create: if isValidId(fieldId) &&
+        isAdmin() &&
+        isValidTemplateField(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(fieldId) &&
+        isAdmin() &&
+        isValidTemplateField(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'categoryId', 'key', 'label', 'fieldType', 'placeholder', 'helpText',
+          'required', 'options', 'visibleWhenField', 'visibleWhenValue', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(fieldId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Activity Logs, Roles, Settings, Audit Logs & Reports
+    // -------------------------------------------------------------------------
+    match /generated_prompts/{promptId} {
+      allow get: if isValidId(promptId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(promptId) &&
+        isVerifiedUser() &&
+        isValidGeneratedLog(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(promptId) && isAdmin();
+    }
+
+    match /admin_roles/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isAdmin() &&
+        isValidAdminRole(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) &&
+        isAdmin() &&
+        isValidAdminRole(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'permissions', 'grantedBy', 'updatedAt']);
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'public_config' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) &&
+        isAdmin() &&
+        isValidSiteSetting(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) &&
+        isAdmin() &&
+        isValidSiteSetting(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteName', 'tagline', 'guestModeEnabled', 'maintenanceMode', 'announcement', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isAdmin() &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.reporterUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) &&
+        isVerifiedUser() &&
+        isValidReport(incoming()) &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId) &&
+        isAdmin() &&
+        isValidReport(incoming()) &&
+        existing().status != 'resolved' &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+  }
+}

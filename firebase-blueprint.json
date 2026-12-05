@@ -1,0 +1,302 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated PromptCraft user profile scoped strictly to Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "role": { "type": "string", "enum": ["user", "admin", "moderator"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "preferences": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "status", "createdAt", "lastLoginAt"]
+    },
+    "SavedPrompt": {
+      "title": "SavedPrompt",
+      "description": "User-saved structured prompt inside personal workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subcategoryId": { "type": "string", "maxLength": 64 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "promptText": { "type": "string", "minLength": 1, "maxLength": 25000 },
+        "negativePrompt": { "type": "string", "maxLength": 4000 },
+        "formValues": { "type": "object" },
+        "tags": { "type": "array" },
+        "isFavorite": { "type": "boolean" },
+        "wordCount": { "type": "number" },
+        "charCount": { "type": "number" },
+        "sourceHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "categoryId", "promptText", "isFavorite", "createdAt", "updatedAt"]
+    },
+    "PromptHistoryEntry": {
+      "title": "PromptHistoryEntry",
+      "description": "Chronological history record of a generated prompt for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subcategoryId": { "type": "string", "maxLength": 64 },
+        "promptText": { "type": "string", "minLength": 1, "maxLength": 25000 },
+        "negativePrompt": { "type": "string", "maxLength": 4000 },
+        "formValues": { "type": "object" },
+        "qualityScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "categoryId", "promptText", "createdAt"]
+    },
+    "FavoriteItem": {
+      "title": "FavoriteItem",
+      "description": "Reference to a favorited template or saved prompt for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["template", "prompt"] },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "categoryId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "itemType", "itemId", "title", "createdAt"]
+    },
+    "PromptFolder": {
+      "title": "PromptFolder",
+      "description": "User workspace folder for organizing saved prompts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "color": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "color", "createdAt", "updatedAt"]
+    },
+    "PromptCategory": {
+      "title": "PromptCategory",
+      "description": "Top-level prompt studio category managed by administrators.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 400 },
+        "icon": { "type": "string", "maxLength": 48 },
+        "accent": { "type": "string", "maxLength": 32 },
+        "enabled": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "name", "description", "icon", "enabled", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "PromptSubcategory": {
+      "title": "PromptSubcategory",
+      "description": "Subcategory belonging to a PromptCategory.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 400 },
+        "enabled": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "slug", "name", "enabled", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "PromptTemplate": {
+      "title": "PromptTemplate",
+      "description": "Reusable structured prompt template with version history.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[a-z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subcategoryId": { "type": "string", "maxLength": 64 },
+        "templateBody": { "type": "string", "minLength": 1, "maxLength": 15000 },
+        "defaultValues": { "type": "object" },
+        "tags": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "usageCount": { "type": "number" },
+        "version": { "type": "number" },
+        "versions": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "title", "summary", "categoryId", "templateBody", "featured", "published", "usageCount", "version", "createdAt", "updatedAt"]
+    },
+    "TemplateFieldConfig": {
+      "title": "TemplateFieldConfig",
+      "description": "Dynamic form field definition for categories and templates.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "key": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "fieldType": { "type": "string", "enum": ["text", "textarea", "select", "multiselect", "number", "toggle"] },
+        "placeholder": { "type": "string", "maxLength": 300 },
+        "helpText": { "type": "string", "maxLength": 300 },
+        "required": { "type": "boolean" },
+        "options": { "type": "array" },
+        "visibleWhenField": { "type": "string", "maxLength": 64 },
+        "visibleWhenValue": { "type": "string", "maxLength": 120 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "key", "label", "fieldType", "required", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "GeneratedPromptLog": {
+      "title": "GeneratedPromptLog",
+      "description": "Metadata log of generated prompts for aggregate analytics.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subcategoryId": { "type": "string", "maxLength": 64 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "wordCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "categoryId", "wordCount", "createdAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted administrator role assignment keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "moderator"] },
+        "permissions": { "type": "array" },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "permissions", "createdAt", "updatedAt"]
+    },
+    "SiteSetting": {
+      "title": "SiteSetting",
+      "description": "Platform-wide configuration document.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "siteName": { "type": "string", "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "guestModeEnabled": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "announcement": { "type": "string", "maxLength": 400 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "siteName", "guestModeEnabled", "maintenanceMode", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative audit trail record.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetCollection": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetCollection", "createdAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "User-submitted issue or template quality report.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["template", "prompt", "bug", "other"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetType", "reason", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents restricted to the owner and admins."
+    },
+    "/users/{uid}/saved_prompts/{promptId}": {
+      "schema": { "$ref": "#/entities/SavedPrompt" },
+      "description": "Saved prompts owned by a specific authenticated user."
+    },
+    "/users/{uid}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/PromptHistoryEntry" },
+      "description": "Prompt generation history scoped to the owning user."
+    },
+    "/users/{uid}/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/FavoriteItem" },
+      "description": "Favorited templates and prompts owned by a user."
+    },
+    "/users/{uid}/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/PromptFolder" },
+      "description": "Personal prompt folders owned by a user."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/PromptCategory" },
+      "description": "Publicly readable prompt categories managed by administrators."
+    },
+    "/subcategories/{subcategoryId}": {
+      "schema": { "$ref": "#/entities/PromptSubcategory" },
+      "description": "Publicly readable prompt subcategories managed by administrators."
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/PromptTemplate" },
+      "description": "Reusable prompt templates; published items are public, drafts are admin-only."
+    },
+    "/template_fields/{fieldId}": {
+      "schema": { "$ref": "#/entities/TemplateFieldConfig" },
+      "description": "Dynamic prompt form field definitions managed by administrators."
+    },
+    "/generated_prompts/{promptId}": {
+      "schema": { "$ref": "#/entities/GeneratedPromptLog" },
+      "description": "Prompt generation activity metadata for analytics."
+    },
+    "/admin_roles/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted administrator role grants keyed by UID."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSetting" },
+      "description": "Platform configuration settings."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable administrative audit logs."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "User issue and feedback reports."
+    }
+  }
+}
