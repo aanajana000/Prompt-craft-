@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, CloudUpload, Lock, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, CloudUpload, Loader2, Lock, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { AssistantOrb } from './AssistantOrb';
 
@@ -33,7 +33,9 @@ export function GlobalAuthModals() {
     signInWithGoogle,
     continueAsGuest,
     authBusy,
+    redirectLoading,
     authError,
+    fallbackAuthMethod,
     pendingGuestImport,
     dismissGuestImport,
     runGuestImport,
@@ -99,21 +101,44 @@ export function GlobalAuthModals() {
               <p className="text-sm text-[#4E5A74] leading-relaxed mb-6">{loginModalContext}</p>
 
               {authError && (
-                <div className="w-full mb-4 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 text-left">
-                  {authError}
+                <div
+                  role="alert"
+                  className="w-full mb-4 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 text-left leading-relaxed space-y-1.5"
+                >
+                  <p className="break-words">{authError}</p>
+                  {fallbackAuthMethod && (
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => void signInWithGoogle(fallbackAuthMethod)}
+                      className="inline-flex items-center font-semibold text-rose-800 underline underline-offset-2 hover:text-rose-950 cursor-pointer disabled:opacity-50"
+                    >
+                      {fallbackAuthMethod === 'popup'
+                        ? 'Try Popup Sign-In Instead'
+                        : 'Try Redirect Sign-In Instead'}
+                    </button>
+                  )}
                 </div>
               )}
 
               <button
                 type="button"
-                disabled={authBusy}
-                onClick={() => void signInWithGoogle()}
+                disabled={authBusy || redirectLoading}
+                onClick={() => void signInWithGoogle('auto')}
                 className="w-full inline-flex items-center justify-center gap-3 px-5 py-3 rounded-xl pc-gradient-cta text-white font-semibold text-sm shadow-md transition-all cursor-pointer disabled:opacity-60"
               >
                 <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center">
-                  <GoogleIcon className="w-4 h-4" />
+                  {authBusy || redirectLoading ? (
+                    <Loader2 className="w-4 h-4 text-[#6D28D9] animate-spin" />
+                  ) : (
+                    <GoogleIcon className="w-4 h-4" />
+                  )}
                 </span>
-                {authBusy ? 'Connecting with Google...' : 'Continue with Google'}
+                {redirectLoading
+                  ? 'Completing Google Sign-In...'
+                  : authBusy
+                    ? 'Connecting with Google...'
+                    : 'Continue with Google'}
               </button>
 
               <button

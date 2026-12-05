@@ -1,30 +1,44 @@
 import React, { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Cloud, HardDrive, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Cloud, HardDrive, Loader2, ShieldCheck } from 'lucide-react';
 import { AssistantOrb } from '../components/AssistantOrb';
 import { GoogleIcon } from '../components/AuthModals';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../contexts/AuthContext';
 
 export function LoginPage() {
-  const { user, signInWithGoogle, continueAsGuest, authBusy, authError } = useAuth();
+  const {
+    user,
+    authReady,
+    signInWithGoogle,
+    continueAsGuest,
+    authBusy,
+    redirectLoading,
+    authError,
+    fallbackAuthMethod,
+  } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (user) {
+    if (authReady && user) {
       navigate('/dashboard', { replace: true });
     }
-  }, [user, navigate]);
+  }, [authReady, user, navigate]);
 
-  const handleGoogle = async () => {
-    const ok = await signInWithGoogle();
-    if (ok) navigate('/dashboard');
+  const handleGoogle = async (mode: 'auto' | 'popup' | 'redirect' = 'auto') => {
+    await signInWithGoogle(mode);
   };
 
   const handleGuest = () => {
     continueAsGuest();
     navigate('/studio');
   };
+
+  const googleButtonLabel = redirectLoading
+    ? 'Completing Google Sign-In...'
+    : authBusy
+      ? 'Connecting to Google...'
+      : 'Continue with Google';
 
   return (
     <div className="min-h-screen pc-ambient-bg flex flex-col items-center justify-center p-4 sm:p-6">
@@ -46,29 +60,48 @@ export function LoginPage() {
         </div>
 
         {authError && (
-          <div className="mt-5 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-700">
-            {authError}
+          <div
+            role="alert"
+            className="mt-5 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-700 leading-relaxed space-y-2"
+          >
+            <p className="break-words">{authError}</p>
+            {fallbackAuthMethod && (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void handleGoogle(fallbackAuthMethod)}
+                className="inline-flex items-center gap-1.5 font-semibold text-rose-800 underline underline-offset-2 hover:text-rose-950 cursor-pointer disabled:opacity-50"
+              >
+                {fallbackAuthMethod === 'popup'
+                  ? 'Try Popup Sign-In Instead'
+                  : 'Try Redirect Sign-In Instead'}
+              </button>
+            )}
           </div>
         )}
 
         <div className="mt-7 space-y-3.5">
           <button
             type="button"
-            disabled={authBusy}
-            onClick={() => void handleGoogle()}
+            disabled={authBusy || redirectLoading}
+            onClick={() => void handleGoogle('auto')}
             className="w-full flex items-center justify-center gap-3 py-3.5 px-5 rounded-xl pc-gradient-cta text-white text-sm font-semibold shadow-md transition-all cursor-pointer disabled:opacity-60"
           >
             <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0">
-              <GoogleIcon className="w-4 h-4" />
+              {authBusy || redirectLoading ? (
+                <Loader2 className="w-4 h-4 text-[#6D28D9] animate-spin" />
+              ) : (
+                <GoogleIcon className="w-4 h-4" />
+              )}
             </span>
-            {authBusy ? 'Signing in with Google...' : 'Continue with Google'}
+            {googleButtonLabel}
           </button>
 
           <button
             type="button"
-            disabled={authBusy}
+            disabled={authBusy || redirectLoading}
             onClick={handleGuest}
-            className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-white border border-indigo-200 text-[#0F172A] hover:bg-[#F7F5FF] text-sm font-semibold transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-white border border-indigo-200 text-[#0F172A] hover:bg-[#F7F5FF] text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
           >
             Continue as Guest
             <ArrowRight className="w-4 h-4 text-[#6D28D9]" />
