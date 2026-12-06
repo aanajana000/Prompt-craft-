@@ -69,11 +69,23 @@ export async function verifyFirebaseToken(
   try {
     // verifyIdToken(token) validates cryptographic signature & project aud without needing IAM roles
     const decoded = await getAuth(app).verifyIdToken(token);
-    if (!decoded.email_verified) {
-      res.status(403).json({ error: 'Verified email address is required.' });
+    const signInProvider =
+      typeof decoded.firebase?.sign_in_provider === 'string'
+        ? decoded.firebase.sign_in_provider
+        : '';
+    const isTrustedOAuthProvider =
+      signInProvider === 'google.com' || signInProvider === 'github.com';
+    const isVerifiedEmail = decoded.email_verified === true;
+
+    // Allow verified-email accounts and Firebase-authenticated Google/GitHub users
+    // (GitHub accounts may have private or unverified emails); never trust client claims.
+    if (!isVerifiedEmail && !isTrustedOAuthProvider) {
+      res.status(403).json({ error: 'Verified email or trusted OAuth provider is required.' });
       return;
     }
+
     req.firebaseUser = decoded;
+    // Admin authorization strictly requires a cryptographically verified email
     req.isServerVerifiedAdmin = isBootstrappedAdminToken(decoded);
     next();
   } catch {

@@ -305,7 +305,9 @@ export function AppShell({ children, title, subtitle, actions }: AppShellProps) 
                   <p className="text-xs font-semibold text-[#0F172A] truncate">
                     {profile?.displayName || user.displayName || 'User'}
                   </p>
-                  <p className="text-[11px] text-[#6C7893] truncate">{user.email}</p>
+                  <p className="text-[11px] text-[#6C7893] truncate">
+                    {profile?.email || user.email || 'Private email'}
+                  </p>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-[#6C7893] shrink-0" />

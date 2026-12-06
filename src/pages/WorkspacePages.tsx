@@ -1204,7 +1204,7 @@ export function ProfilePage() {
   };
 
   return (
-    <AppShell title="Profile" subtitle="Your Google-authenticated PromptCraft identity">
+    <AppShell title="Profile" subtitle="Your authenticated PromptCraft identity">
       <div className="max-w-2xl space-y-6">
         <div className="pc-surface-elevated rounded-3xl p-6 sm:p-8">
           <div className="flex items-center gap-4 pb-6 border-b border-indigo-100">
@@ -1222,9 +1222,11 @@ export function ProfilePage() {
             )}
             <div className="min-w-0">
               <h2 className="font-display text-xl font-bold text-[#0F172A] truncate">
-                {profile?.displayName || user.displayName}
+                {profile?.displayName || user.displayName || 'PromptCraft User'}
               </h2>
-              <p className="text-sm text-[#4E5A74] truncate">{user.email}</p>
+              <p className="text-sm text-[#4E5A74] truncate">
+                {profile?.email || user.email || 'Private email (not shared by provider)'}
+              </p>
               <div className="mt-1 flex items-center gap-2 text-xs text-[#6C7893]">
                 <span className="font-semibold text-[#6D28D9] capitalize">
                   {isAdmin ? 'Administrator' : profile?.role || 'User'}

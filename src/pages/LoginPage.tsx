@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Cloud, HardDrive, Loader2, ShieldCheck } from 'lucide-react';
 import { AssistantOrb } from '../components/AssistantOrb';
-import { GoogleIcon } from '../components/AuthModals';
+import { GitHubIcon, GoogleIcon } from '../components/AuthModals';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -11,11 +11,14 @@ export function LoginPage() {
     user,
     authReady,
     signInWithGoogle,
+    signInWithGitHub,
     continueAsGuest,
     authBusy,
+    activeAuthProvider,
     redirectLoading,
     authError,
     fallbackAuthMethod,
+    fallbackAuthProvider,
   } = useAuth();
   const navigate = useNavigate();
 
@@ -29,16 +32,38 @@ export function LoginPage() {
     await signInWithGoogle(mode);
   };
 
+  const handleGitHub = async (mode: 'auto' | 'popup' | 'redirect' = 'popup') => {
+    await signInWithGitHub(mode);
+  };
+
+  const handleFallback = () => {
+    if (!fallbackAuthMethod) return;
+    if (fallbackAuthProvider === 'github') {
+      void handleGitHub(fallbackAuthMethod);
+    } else {
+      void handleGoogle(fallbackAuthMethod);
+    }
+  };
+
   const handleGuest = () => {
     continueAsGuest();
     navigate('/studio');
   };
 
-  const googleButtonLabel = redirectLoading
-    ? 'Completing Google Sign-In...'
-    : authBusy
-      ? 'Connecting to Google...'
-      : 'Continue with Google';
+  const isGoogleLoading = (authBusy || redirectLoading) && activeAuthProvider === 'google';
+  const isGitHubLoading = (authBusy || redirectLoading) && activeAuthProvider === 'github';
+
+  const googleButtonLabel = isGoogleLoading
+    ? redirectLoading
+      ? 'Completing Google Sign-In...'
+      : 'Connecting to Google...'
+    : 'Continue with Google';
+
+  const githubButtonLabel = isGitHubLoading
+    ? redirectLoading
+      ? 'Completing GitHub Sign-In...'
+      : 'Connecting to GitHub...'
+    : 'Continue with GitHub';
 
   return (
     <div className="min-h-screen pc-ambient-bg flex flex-col items-center justify-center p-4 sm:p-6">
@@ -69,7 +94,7 @@ export function LoginPage() {
               <button
                 type="button"
                 disabled={authBusy}
-                onClick={() => void handleGoogle(fallbackAuthMethod)}
+                onClick={handleFallback}
                 className="inline-flex items-center gap-1.5 font-semibold text-rose-800 underline underline-offset-2 hover:text-rose-950 cursor-pointer disabled:opacity-50"
               >
                 {fallbackAuthMethod === 'popup'
@@ -80,7 +105,7 @@ export function LoginPage() {
           </div>
         )}
 
-        <div className="mt-7 space-y-3.5">
+        <div className="mt-7 space-y-3">
           <button
             type="button"
             disabled={authBusy || redirectLoading}
@@ -88,13 +113,29 @@ export function LoginPage() {
             className="w-full flex items-center justify-center gap-3 py-3.5 px-5 rounded-xl pc-gradient-cta text-white text-sm font-semibold shadow-md transition-all cursor-pointer disabled:opacity-60"
           >
             <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0">
-              {authBusy || redirectLoading ? (
+              {isGoogleLoading ? (
                 <Loader2 className="w-4 h-4 text-[#6D28D9] animate-spin" />
               ) : (
                 <GoogleIcon className="w-4 h-4" />
               )}
             </span>
             {googleButtonLabel}
+          </button>
+
+          <button
+            type="button"
+            disabled={authBusy || redirectLoading}
+            onClick={() => void handleGitHub('popup')}
+            className="w-full flex items-center justify-center gap-3 py-3.5 px-5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <span className="w-6 h-6 rounded-full bg-white/12 flex items-center justify-center shrink-0">
+              {isGitHubLoading ? (
+                <Loader2 className="w-4 h-4 text-white animate-spin" />
+              ) : (
+                <GitHubIcon className="w-4 h-4 text-white" />
+              )}
+            </span>
+            {githubButtonLabel}
           </button>
 
           <button
@@ -112,10 +153,10 @@ export function LoginPage() {
           <div className="p-3.5 rounded-2xl bg-[#F8F7FF] border border-indigo-100/80">
             <div className="flex items-center gap-2 font-semibold text-[#0F172A] mb-1">
               <Cloud className="w-4 h-4 text-[#6D28D9]" />
-              Google Account
+              Cloud Account
             </div>
             <p className="text-[#4E5A74] leading-relaxed">
-              Cloud-saved prompts, personal folders, favorites, history, and JSON backups across devices.
+              Sign in with Google or GitHub for cloud-saved prompts, folders, favorites, history, and JSON backups.
             </p>
           </div>
           <div className="p-3.5 rounded-2xl bg-[#F8F7FF] border border-indigo-100/80">
@@ -131,7 +172,7 @@ export function LoginPage() {
 
         <p className="mt-6 text-center text-xs text-[#6C7893] flex items-center justify-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-[#6D28D9]" />
-          Google Sign-In is our only account authentication method. No passwords stored.
+          Sign in securely with Google or GitHub. No passwords stored.
         </p>
       </div>
 

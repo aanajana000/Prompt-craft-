@@ -212,7 +212,7 @@ export function LandingPage() {
                     {user ? user.displayName || 'Workspace Member' : 'Free Guest Studio'}
                   </p>
                   <p className="text-[11px] text-[#6C7893] truncate">
-                    {user ? user.email : 'No sign-up required to start'}
+                    {user ? user.email || 'Private email account' : 'No sign-up required to start'}
                   </p>
                 </div>
               </div>

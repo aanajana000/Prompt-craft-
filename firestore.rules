@@ -29,6 +29,28 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAuthenticatedMember() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (
+          'firebase' in request.auth.token &&
+          'sign_in_provider' in request.auth.token.firebase &&
+          request.auth.token.firebase.sign_in_provider in ['google.com', 'github.com']
+        )
+      );
+    }
+
+    function matchesTokenEmailOrEmpty(emailVal) {
+      return (
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() >= 3 &&
+        request.auth.token.email.size() <= 254
+      )
+        ? emailVal == request.auth.token.email
+        : emailVal == '';
+    }
+
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
@@ -76,7 +98,7 @@ service cloud.firestore {
         data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'role', 'status', 'preferences', 'createdAt', 'lastLoginAt', 'updatedAt']) &&
         data.uid is string && data.uid == uid && isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.email is string && (data.email.size() == 0 || (data.email.size() >= 3 && data.email.size() <= 254)) &&
         (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
         data.role in ['user', 'admin', 'moderator'] &&
         data.status in ['active', 'suspended'] &&
@@ -293,17 +315,17 @@ service cloud.firestore {
       allow get: if isValidId(uid) && isSignedIn() && (isOwner(uid) || isAdmin());
       allow list: if isAdmin();
       allow create: if isValidId(uid) &&
-        isVerifiedUser() &&
+        isAuthenticatedMember() &&
         isOwner(uid) &&
         isValidUserProfile(incoming(), uid) &&
-        incoming().email == request.auth.token.email &&
+        matchesTokenEmailOrEmpty(incoming().email) &&
         incoming().role == 'user' &&
         incoming().status == 'active' &&
         incoming().createdAt == request.time &&
         incoming().lastLoginAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(uid) &&
-        isVerifiedUser() &&
+        isAuthenticatedMember() &&
         isValidUserProfile(incoming(), uid) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
@@ -320,14 +342,14 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(uid) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+      allow delete: if isValidId(uid) && ((isAuthenticatedMember() && isOwner(uid)) || isAdmin());
 
       match /saved_prompts/{promptId} {
         allow get: if isValidId(uid) && isValidId(promptId) && isSignedIn() && (isOwner(uid) || isAdmin());
         allow list: if isSignedIn() && ((isOwner(uid) && resource.data.ownerId == request.auth.uid) || isAdmin());
         allow create: if isValidId(uid) &&
           isValidId(promptId) &&
-          isVerifiedUser() &&
+          isAuthenticatedMember() &&
           isOwner(uid) &&
           isValidSavedPrompt(incoming(), uid) &&
           incoming().createdAt == request.time &&
@@ -335,7 +357,7 @@ service cloud.firestore {
           userExists(uid);
         allow update: if isValidId(uid) &&
           isValidId(promptId) &&
-          isVerifiedUser() &&
+          isAuthenticatedMember() &&
           isValidSavedPrompt(incoming(), uid) &&
           (isOwner(uid) || isAdmin()) &&
           incoming().ownerId == existing().ownerId &&
@@ -347,7 +369,7 @@ service cloud.firestore {
             'wordCount', 'charCount', 'sourceHash', 'updatedAt'
           ]) &&
           userExists(uid);
-        allow delete: if isValidId(uid) && isValidId(promptId) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+        allow delete: if isValidId(uid) && isValidId(promptId) && ((isAuthenticatedMember() && isOwner(uid)) || isAdmin());
       }
 
       match /history/{historyId} {
@@ -355,13 +377,13 @@ service cloud.firestore {
         allow list: if isSignedIn() && ((isOwner(uid) && resource.data.ownerId == request.auth.uid) || isAdmin());
         allow create: if isValidId(uid) &&
           isValidId(historyId) &&
-          isVerifiedUser() &&
+          isAuthenticatedMember() &&
           isOwner(uid) &&
           isValidHistoryEntry(incoming(), uid) &&
           incoming().createdAt == request.time &&
           userExists(uid);
         allow update: if false;
-        allow delete: if isValidId(uid) && isValidId(historyId) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+        allow delete: if isValidId(uid) && isValidId(historyId) && ((isAuthenticatedMember() && isOwner(uid)) || isAdmin());
       }
 
       match /favorites/{favoriteId} {
@@ -369,13 +391,13 @@ service cloud.firestore {
         allow list: if isSignedIn() && ((isOwner(uid) && resource.data.ownerId == request.auth.uid) || isAdmin());
         allow create: if isValidId(uid) &&
           isValidId(favoriteId) &&
-          isVerifiedUser() &&
+          isAuthenticatedMember() &&
           isOwner(uid) &&
           isValidFavoriteItem(incoming(), uid) &&
           incoming().createdAt == request.time &&
           userExists(uid);
         allow update: if false;
-        allow delete: if isValidId(uid) && isValidId(favoriteId) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+        allow delete: if isValidId(uid) && isValidId(favoriteId) && ((isAuthenticatedMember() && isOwner(uid)) || isAdmin());
       }
 
       match /folders/{folderId} {
@@ -383,7 +405,7 @@ service cloud.firestore {
         allow list: if isSignedIn() && ((isOwner(uid) && resource.data.ownerId == request.auth.uid) || isAdmin());
         allow create: if isValidId(uid) &&
           isValidId(folderId) &&
-          isVerifiedUser() &&
+          isAuthenticatedMember() &&
           isOwner(uid) &&
           isValidFolder(incoming(), uid) &&
           incoming().createdAt == request.time &&
@@ -391,7 +413,7 @@ service cloud.firestore {
           userExists(uid);
         allow update: if isValidId(uid) &&
           isValidId(folderId) &&
-          isVerifiedUser() &&
+          isAuthenticatedMember() &&
           isValidFolder(incoming(), uid) &&
           (isOwner(uid) || isAdmin()) &&
           incoming().ownerId == existing().ownerId &&
@@ -399,7 +421,7 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'color', 'updatedAt']) &&
           userExists(uid);
-        allow delete: if isValidId(uid) && isValidId(folderId) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+        allow delete: if isValidId(uid) && isValidId(folderId) && ((isAuthenticatedMember() && isOwner(uid)) || isAdmin());
       }
     }
 
@@ -461,7 +483,7 @@ service cloud.firestore {
             ])
           ) ||
           (
-            isVerifiedUser() &&
+            isAuthenticatedMember() &&
             existing().published == true &&
             incoming().updatedAt == existing().updatedAt &&
             incoming().usageCount == existing().usageCount + 1 &&
@@ -498,7 +520,7 @@ service cloud.firestore {
       allow get: if isValidId(promptId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
       allow create: if isValidId(promptId) &&
-        isVerifiedUser() &&
+        isAuthenticatedMember() &&
         isValidGeneratedLog(incoming()) &&
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time;
@@ -557,7 +579,7 @@ service cloud.firestore {
       allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.reporterUid == request.auth.uid || isAdmin());
       allow create: if isValidId(reportId) &&
-        isVerifiedUser() &&
+        isAuthenticatedMember() &&
         isValidReport(incoming()) &&
         incoming().reporterUid == request.auth.uid &&
         incoming().status == 'open' &&

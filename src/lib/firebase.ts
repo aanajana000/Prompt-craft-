@@ -5,6 +5,7 @@ import {
   browserPopupRedirectResolver,
   browserSessionPersistence,
   getAuth,
+  GithubAuthProvider,
   GoogleAuthProvider,
   indexedDBLocalPersistence,
   initializeAuth,
@@ -103,6 +104,11 @@ googleProvider.addScope('email');
 googleProvider.addScope('profile');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+export const githubProvider = new GithubAuthProvider();
+githubProvider.addScope('read:user');
+githubProvider.addScope('user:email');
+githubProvider.setCustomParameters({ allow_signup: 'true' });
+
 export const FIREBASE_PROJECT_ID = resolvedFirebaseConfig.projectId;
 export const FIREBASE_AUTH_DOMAIN = resolvedFirebaseConfig.authDomain;
 export const FIRESTORE_DATABASE_ID = firebaseAppletConfig.firestoreDatabaseId;
@@ -128,6 +134,8 @@ export function isMobileBrowser(): boolean {
   return mobileUa || (coarsePointer && smallViewport);
 }
 
+export type AuthProviderName = 'google' | 'github';
+
 export interface FormattedAuthError {
   code: string | null;
   userMessage: string;
@@ -136,7 +144,7 @@ export interface FormattedAuthError {
 
 export function formatFirebaseAuthError(
   error: unknown,
-  context: { method: 'popup' | 'redirect' | 'redirect-result' }
+  context: { method: 'popup' | 'redirect' | 'redirect-result'; provider?: AuthProviderName }
 ): FormattedAuthError {
   const errObj = error as {
     code?: unknown;
@@ -153,11 +161,13 @@ export function formatFirebaseAuthError(
         ? error.message
         : String(error);
 
+  const providerLabel = context.provider === 'github' ? 'GitHub' : 'Google';
   const origin = typeof window !== 'undefined' ? window.location.origin : 'unknown';
 
   // Log exact Firebase error code and non-sensitive diagnostics in dev, and concise code in prod
   if (import.meta.env.DEV) {
     console.error('[Firebase Auth Error]', {
+      provider: context.provider || 'google',
       code,
       message: rawMessage,
       method: context.method,
@@ -174,7 +184,9 @@ export function formatFirebaseAuthError(
         : undefined,
     });
   } else {
-    console.warn(`[Firebase Auth] ${context.method} failed (${code || 'unknown'}): ${rawMessage}`);
+    console.warn(
+      `[Firebase Auth] ${providerLabel} ${context.method} failed (${code || 'unknown'}): ${rawMessage}`
+    );
   }
 
   switch (code) {
@@ -187,25 +199,25 @@ export function formatFirebaseAuthError(
     case 'auth/popup-blocked':
       return {
         code,
-        userMessage: `Your browser blocked the Google Sign-In popup (${code}). Allow popups or use Redirect Sign-In below.`,
+        userMessage: `Your browser blocked the ${providerLabel} Sign-In popup (${code}). Allow popups or use Redirect Sign-In below.`,
         suggestFallbackMethod: isInIframe() ? null : 'redirect',
       };
     case 'auth/popup-closed-by-user':
       return {
         code,
-        userMessage: `Google Sign-In was cancelled because the sign-in window was closed before completing (${code}).`,
+        userMessage: `${providerLabel} Sign-In was cancelled because the sign-in window was closed before completing (${code}).`,
         suggestFallbackMethod: isInIframe() ? null : 'redirect',
       };
     case 'auth/cancelled-popup-request':
       return {
         code,
-        userMessage: `A previous Google Sign-In attempt was still open (${code}). Please try clicking Continue with Google once.`,
+        userMessage: `A previous sign-in attempt was still open (${code}). Please try clicking Continue with ${providerLabel} once.`,
         suggestFallbackMethod: null,
       };
     case 'auth/operation-not-allowed':
       return {
         code,
-        userMessage: `Google Sign-In is disabled in Firebase Console (${code}). Enable the Google provider under Authentication → Sign-in method.`,
+        userMessage: `${providerLabel} Sign-In is not enabled in Firebase Console (${code}). Enable the ${providerLabel} provider under Authentication → Sign-in method.`,
         suggestFallbackMethod: null,
       };
     case 'auth/operation-not-supported-in-this-environment':
@@ -217,7 +229,7 @@ export function formatFirebaseAuthError(
     case 'auth/network-request-failed':
       return {
         code,
-        userMessage: `Network error while contacting Google Sign-In (${code}). Check your connection or disable strict content blockers and try again.`,
+        userMessage: `Network error while contacting ${providerLabel} Sign-In (${code}). Check your connection or disable strict content blockers and try again.`,
         suggestFallbackMethod: null,
       };
     case 'auth/web-storage-unsupported':
@@ -237,13 +249,13 @@ export function formatFirebaseAuthError(
     case 'auth/internal-error':
       return {
         code,
-        userMessage: `Google authentication handler error (${code}). Verify that authDomain (${FIREBASE_AUTH_DOMAIN}) and OAuth Authorized Redirect URIs in Google Cloud Console are properly configured.`,
+        userMessage: `${providerLabel} authentication handler error (${code}). Verify that authDomain (${FIREBASE_AUTH_DOMAIN}) and OAuth Authorized Redirect URIs / callback URLs are properly configured.`,
         suggestFallbackMethod: context.method === 'popup' && !isInIframe() ? 'redirect' : 'popup',
       };
     case 'auth/account-exists-with-different-credential':
       return {
         code,
-        userMessage: `An account already exists with this email using a different sign-in provider (${code}).`,
+        userMessage: `An account already exists with this email using a different sign-in provider (${code}). Please sign in with the provider you originally used (e.g., Google or GitHub).`,
         suggestFallbackMethod: null,
       };
     case 'auth/user-disabled':
@@ -267,8 +279,8 @@ export function formatFirebaseAuthError(
       return {
         code,
         userMessage: cleanMessage
-          ? `Google Sign-In failed${codeLabel}: ${cleanMessage}`
-          : `Google Sign-In failed${codeLabel}. Please try again.`,
+          ? `${providerLabel} Sign-In failed${codeLabel}: ${cleanMessage}`
+          : `${providerLabel} Sign-In failed${codeLabel}. Please try again.`,
         suggestFallbackMethod:
           context.method === 'popup' && !isInIframe()
             ? 'redirect'

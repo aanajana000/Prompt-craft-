@@ -338,14 +338,14 @@ export function AdminUsersPage() {
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
-      u.displayName.toLowerCase().includes(q) ||
-      u.email.toLowerCase().includes(q) ||
+      (u.displayName || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q) ||
       u.uid.toLowerCase().includes(q)
     );
   });
 
   return (
-    <AdminLayout title="Users" subtitle="Manage registered Google accounts and permitted account statuses">
+    <AdminLayout title="Users" subtitle="Manage registered accounts and permitted account statuses">
       <div className="space-y-4">
         <input
           type="text"
@@ -377,8 +377,8 @@ export function AdminUsersPage() {
                   filtered.map((u) => (
                     <tr key={u.uid} className="hover:bg-[#FAF8FF]">
                       <td className="py-3 px-4">
-                        <p className="font-semibold text-[#0F172A]">{u.displayName}</p>
-                        <p className="text-[#6C7893]">{u.email}</p>
+                        <p className="font-semibold text-[#0F172A]">{u.displayName || 'PromptCraft User'}</p>
+                        <p className="text-[#6C7893]">{u.email || 'Private email'}</p>
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px] text-[#6C7893]">{u.uid.slice(0, 14)}...</td>
                       <td className="py-3 px-4 capitalize font-medium text-[#0F172A]">{u.role}</td>

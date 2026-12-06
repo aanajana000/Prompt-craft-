@@ -7,7 +7,7 @@
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "email": { "type": "string", "maxLength": 254 },
         "photoURL": { "type": "string", "maxLength": 1000 },
         "role": { "type": "string", "enum": ["user", "admin", "moderator"] },
         "status": { "type": "string", "enum": ["active", "suspended"] },

@@ -154,6 +154,10 @@ apiRouter.post('/auth/verify', authLimiter, verifyFirebaseToken, (req: Authentic
     uid: user.uid,
     email: user.email || '',
     emailVerified: Boolean(user.email_verified),
+    signInProvider:
+      typeof user.firebase?.sign_in_provider === 'string'
+        ? user.firebase.sign_in_provider
+        : '',
     name: typeof user.name === 'string' ? user.name : '',
     isBootstrappedAdmin: Boolean(req.isServerVerifiedAdmin),
   });

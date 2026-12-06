@@ -95,13 +95,22 @@ export function formatRelativeTime(ts: unknown): string {
 export async function ensureUserProfile(firebaseUser: User): Promise<UserProfile> {
   const path = `users/${firebaseUser.uid}`;
   const ref = doc(db, 'users', firebaseUser.uid);
+  const rawEmail = (firebaseUser.email || '').trim();
+  const safeEmail = rawEmail.length >= 3 ? rawEmail.slice(0, 254) : '';
+  const isGitHubProvider = firebaseUser.providerData?.some((p) => p.providerId === 'github.com');
+  const safeDisplayName = (
+    firebaseUser.displayName?.trim() ||
+    (safeEmail ? safeEmail.split('@')[0] : '') ||
+    (isGitHubProvider ? `GitHub User ${firebaseUser.uid.slice(0, 6)}` : 'PromptCraft User')
+  ).slice(0, 120);
+
   try {
     const snap = await getDoc(ref);
     if (!snap.exists()) {
       const payload = {
         uid: firebaseUser.uid,
-        displayName: (firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'PromptCraft User').slice(0, 120),
-        email: (firebaseUser.email || '').slice(0, 254),
+        displayName: safeDisplayName,
+        email: safeEmail,
         photoURL: (firebaseUser.photoURL || '').slice(0, 1000),
         role: 'user' as const,
         status: 'active' as const,
@@ -125,15 +134,19 @@ export async function ensureUserProfile(firebaseUser: User): Promise<UserProfile
     }
 
     const existing = snap.data() as UserProfile;
+    const nextDisplayName = (existing.displayName?.trim() || safeDisplayName).slice(0, 120);
+    const nextPhotoURL = (firebaseUser.photoURL || existing.photoURL || '').slice(0, 1000);
     await updateDoc(ref, {
-      displayName: (existing.displayName || firebaseUser.displayName || 'PromptCraft User').slice(0, 120),
-      photoURL: (firebaseUser.photoURL || existing.photoURL || '').slice(0, 1000),
+      displayName: nextDisplayName,
+      photoURL: nextPhotoURL,
       lastLoginAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     return {
       ...existing,
-      photoURL: firebaseUser.photoURL || existing.photoURL || '',
+      displayName: nextDisplayName,
+      email: existing.email || '',
+      photoURL: nextPhotoURL,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -141,9 +154,14 @@ export async function ensureUserProfile(firebaseUser: User): Promise<UserProfile
 }
 
 export async function checkIsAdminUser(firebaseUser: User): Promise<{ isAdmin: boolean; roleRecord: AdminRole | null }> {
+  // Admin privileges always require a verified email token (enforced server-side in firestore.rules)
+  if (!firebaseUser.emailVerified) {
+    return { isAdmin: false, roleRecord: null };
+  }
+
   if (
-    firebaseUser.emailVerified &&
-    firebaseUser.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
+    firebaseUser.email &&
+    firebaseUser.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
   ) {
     return {
       isAdmin: true,
@@ -157,7 +175,6 @@ export async function checkIsAdminUser(firebaseUser: User): Promise<{ isAdmin: b
     };
   }
 
-  const path = `admin_roles/${firebaseUser.uid}`;
   try {
     const snap = await getDoc(doc(db, 'admin_roles', firebaseUser.uid));
     if (snap.exists()) {
