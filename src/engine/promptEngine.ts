@@ -577,6 +577,24 @@ export function generatePrompt(input: GeneratePromptInput): PromptGenerationResu
   }
 
   const negativePrompt = clean(values.negativePrompt || values.negativeInstructions || '');
+  const aiPlatform = clean(values.aiPlatform || '');
+  const language = clean(values.language || '');
+
+  // Append target AI platform & output language metadata when specified
+  if (sections.length > 0 && (aiPlatform || (language && language.toLowerCase() !== 'english'))) {
+    const platformDirectives: string[] = [];
+    if (aiPlatform) platformDirectives.push(`Optimized for target platform: ${aiPlatform}.`);
+    if (language && language.toLowerCase() !== 'english') {
+      platformDirectives.push(`Output language: ${language}.`);
+    }
+    if (platformDirectives.length > 0) {
+      sections.push({
+        id: 'platform_directives',
+        label: 'Platform & Language Directives',
+        content: platformDirectives.join(' '),
+      });
+    }
+  }
 
   // Determine prose vs structured Markdown composition
   const defaultProse = categoryId === 'image' || categoryId === 'video';

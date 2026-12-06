@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   ArrowDown,
@@ -7,11 +8,12 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  ChevronDown,
   Columns2,
   Copy,
   Download,
+  Edit3,
   FileDown,
-  GitBranch,
   Info,
   RefreshCw,
   RotateCcw,
@@ -19,6 +21,7 @@ import {
   Sparkles,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { CategoryIcon } from '../components/CategoryIcon';
@@ -47,12 +50,97 @@ import {
   saveGuestPrompt,
   saveStudioDraft,
 } from '../lib/guestStorage';
-import type {
-  PromptFolder,
-  PromptVariation,
-} from '../types/promptcraft';
+import type { PromptFolder, PromptVariation } from '../types/promptcraft';
 
-export function StudioPage() {
+const PLATFORM_OPTIONS_BY_CATEGORY: Record<string, string[]> = {
+  image: ['Midjourney', 'DALL·E 3', 'Flux', 'Stable Diffusion XL', 'Leonardo AI', 'Ideogram', 'Any Image AI'],
+  video: ['Runway Gen-3', 'Sora', 'Veo', 'Kling AI', 'Pika', 'Luma Dream Machine', 'Any Video AI'],
+  coding: ['Claude', 'ChatGPT / GPT-4o', 'Gemini', 'Cursor', 'GitHub Copilot', 'Any Coding AI'],
+  writing: ['ChatGPT / GPT-4o', 'Claude', 'Gemini', 'Perplexity', 'Any Writing AI'],
+  business: ['ChatGPT / GPT-4o', 'Claude', 'Gemini', 'Perplexity', 'Any Business AI'],
+  education: ['ChatGPT / GPT-4o', 'Claude', 'Gemini', 'Perplexity', 'Any Study AI'],
+  research: ['Perplexity', 'Claude', 'Gemini', 'ChatGPT / GPT-4o', 'Any Research AI'],
+  audio: ['Suno', 'Udio', 'ElevenLabs', 'Stable Audio', 'Any Audio AI'],
+  game: ['ChatGPT / GPT-4o', 'Claude', 'Gemini', 'Midjourney (Concept Art)', 'Any AI Platform'],
+  agent: ['Claude', 'ChatGPT / GPT-4o', 'Gemini', 'LangGraph / CrewAI', 'Any Agent Platform'],
+  custom: ['ChatGPT / GPT-4o', 'Claude', 'Gemini', 'Midjourney', 'Any AI Platform'],
+};
+
+const LANGUAGE_OPTIONS = [
+  'English',
+  'Spanish',
+  'French',
+  'German',
+  'Portuguese',
+  'Hindi',
+  'Japanese',
+  'Arabic',
+  'Chinese (Simplified)',
+];
+
+const GENERATOR_HEADINGS: Record<string, { title: string; subtitle: string; ideaPlaceholder: string }> = {
+  image: {
+    title: 'Image Prompt Generator',
+    subtitle: 'Create highly detailed and professional image prompts for any AI platform.',
+    ideaPlaceholder: 'e.g. A futuristic city at sunset with flying cars and glowing neon towers...',
+  },
+  video: {
+    title: 'Video Prompt Generator',
+    subtitle: 'Direct camera motion, pacing, lighting, and audio cues for cinematic AI video.',
+    ideaPlaceholder: 'e.g. A slow drone tracking shot gliding over misty pine mountains at sunrise...',
+  },
+  coding: {
+    title: 'Coding Prompt Generator',
+    subtitle: 'Build structured engineering specs with clear architecture, stack, and edge cases.',
+    ideaPlaceholder: 'e.g. Build a responsive analytics dashboard with React, TypeScript, and REST pagination...',
+  },
+  writing: {
+    title: 'Writing Prompt Generator',
+    subtitle: 'Craft stories, scripts, SEO articles, and marketing copy with consistent voice.',
+    ideaPlaceholder: 'e.g. Write a practical guide on building a morning focus routine for remote developers...',
+  },
+  business: {
+    title: 'Business Prompt Generator',
+    subtitle: 'Structure marketing campaigns, pitch narratives, strategy docs, and KPI frameworks.',
+    ideaPlaceholder: 'e.g. Create a go-to-market launch plan for a free productivity tool targeting indie teams...',
+  },
+  education: {
+    title: 'Education Prompt Generator',
+    subtitle: 'Design lesson plans, study roadmaps, quizzes, and clear step-by-step explanations.',
+    ideaPlaceholder: 'e.g. Explain how neural network backpropagation works for undergraduate CS students...',
+  },
+  research: {
+    title: 'Research Prompt Generator',
+    subtitle: 'Synthesize literature reviews, comparative analyses, and structured executive reports.',
+    ideaPlaceholder: 'e.g. Compare grid-scale battery storage technologies by cost, lifespan, and safety...',
+  },
+  audio: {
+    title: 'Music & Audio Prompt Generator',
+    subtitle: 'Compose lyrics, music styles, tempo cues, instrumentation, and sound design briefs.',
+    ideaPlaceholder: 'e.g. An uplifting synthwave soundtrack with warm analog pads and driving bassline...',
+  },
+  game: {
+    title: 'Game Dev Prompt Generator',
+    subtitle: 'Design gameplay mechanics, character lore, level pacing, and UI system specs.',
+    ideaPlaceholder: 'e.g. Design a cooperative dungeon puzzle mechanic built around light refraction...',
+  },
+  agent: {
+    title: 'AI Agent Prompt Generator',
+    subtitle: 'Define persona boundaries, tool protocols, safety guardrails, and output schemas.',
+    ideaPlaceholder: 'e.g. A technical documentation assistant that audits API guides for clarity and accuracy...',
+  },
+  custom: {
+    title: 'Custom Prompt Generator',
+    subtitle: 'Build tailored multi-section prompt blueprints for any specialized AI workflow.',
+    ideaPlaceholder: 'e.g. Act as a product designer reviewing an onboarding flow for mobile accessibility...',
+  },
+};
+
+interface StudioPageProps {
+  presetCategory?: string;
+}
+
+export function StudioPage({ presetCategory }: StudioPageProps) {
   const { category: routeCategory } = useParams<{ category?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -62,10 +150,10 @@ export function StudioPage() {
   const { categories, subcategories, fields, templates } = useCatalog();
 
   const activeCategorySlug = useMemo(() => {
-    const requested = routeCategory || 'image';
+    const requested = presetCategory || routeCategory || 'image';
     const exists = categories.some((c) => c.slug === requested);
     return exists ? requested : categories[0]?.slug || 'image';
-  }, [routeCategory, categories]);
+  }, [presetCategory, routeCategory, categories]);
 
   const activeCategory = useMemo(
     () => categories.find((c) => c.slug === activeCategorySlug) || categories[0],
@@ -90,6 +178,28 @@ export function StudioPage() {
     [templates, activeCategorySlug]
   );
 
+  // Determine primary "Describe Your Idea *" field key & quick-selector fields for this category
+  const primaryField = useMemo(
+    () => categoryFields.find((f) => f.required) || categoryFields[0],
+    [categoryFields]
+  );
+  const negFieldKey = activeCategorySlug === 'video' ? 'negativeInstructions' : 'negativePrompt';
+
+  // Pick up to 4 most relevant select/option fields from categoryFields for the main 3x2 grid (alongside AI Platform & Language)
+  const quickFields = useMemo(() => {
+    const candidates = categoryFields.filter(
+      (f) => f.key !== primaryField?.key && f.key !== negFieldKey && f.fieldType === 'select'
+    );
+    return candidates.slice(0, 4);
+  }, [categoryFields, primaryField, negFieldKey]);
+
+  const advancedFields = useMemo(() => {
+    const quickKeys = new Set(quickFields.map((f) => f.key));
+    return categoryFields.filter(
+      (f) => f.key !== primaryField?.key && f.key !== negFieldKey && !quickKeys.has(f.key)
+    );
+  }, [categoryFields, primaryField, negFieldKey, quickFields]);
+
   const [subcategoryId, setSubcategoryId] = useState<string>('');
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [outputStyle, setOutputStyle] = useState<'structured' | 'prose'>(
@@ -98,6 +208,10 @@ export function StudioPage() {
   const [sectionOrder, setSectionOrder] = useState<string[]>([]);
   const [editedOutput, setEditedOutput] = useState<string>('');
   const [isManualEdit, setIsManualEdit] = useState(false);
+  const [editModeOpen, setEditModeOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
 
   const [copied, setCopied] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -114,8 +228,9 @@ export function StudioPage() {
   const [saveTags, setSaveTags] = useState('');
   const [folders, setFolders] = useState<PromptFolder[]>([]);
   const [savingCloud, setSavingCloud] = useState(false);
-
   const [regeneratingApi, setRegeneratingApi] = useState(false);
+
+  const resultTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Hydrate folders when signed in
   useEffect(() => {
@@ -146,6 +261,7 @@ export function StudioPage() {
     setImprovementNotes([]);
     setVariations([]);
     setIsManualEdit(false);
+    setEditModeOpen(false);
     setOutputStyle(activeCategorySlug === 'image' || activeCategorySlug === 'video' ? 'prose' : 'structured');
 
     if (state?.preloadPrompt) {
@@ -157,7 +273,7 @@ export function StudioPage() {
         const primaryKey = categoryFields[0]?.key || 'task';
         setFormValues({
           [primaryKey]: p.promptText || '',
-          ...(p.negativePrompt ? { negativePrompt: p.negativePrompt } : {}),
+          ...(p.negativePrompt ? { [negFieldKey]: p.negativePrompt } : {}),
         });
       }
       if (p.promptText) {
@@ -279,14 +395,15 @@ export function StudioPage() {
           outputStyle,
         }),
       });
+      let finalPrompt = generated.promptText;
       if (resp.ok) {
         const data = await resp.json();
-        setEditedOutput(data.promptText || generated.promptText);
+        finalPrompt = data.promptText || generated.promptText;
+        setEditedOutput(finalPrompt);
       } else {
         setEditedOutput(generated.promptText);
       }
 
-      const finalPrompt = generated.promptText;
       if (finalPrompt.trim()) {
         const defaultTitle =
           saveTitle.trim() ||
@@ -315,7 +432,9 @@ export function StudioPage() {
             formValues,
           });
         }
-        flashStatus('Prompt generated and logged to history.');
+        flashStatus('Prompt generated and saved to history.');
+      } else {
+        flashStatus('Enter your idea in the box above to generate a prompt.');
       }
     } finally {
       setRegeneratingApi(false);
@@ -334,7 +453,7 @@ export function StudioPage() {
     flashStatus,
   ]);
 
-  // Keyboard shortcut Ctrl/Cmd + Enter to regenerate
+  // Keyboard shortcut Ctrl/Cmd + Enter to generate
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -372,7 +491,7 @@ export function StudioPage() {
 
   const handleGenerateVariations = () => {
     if (!activePromptText.trim()) {
-      flashStatus('Fill in at least the primary field before creating variations.');
+      flashStatus('Describe your idea before generating variations.');
       return;
     }
     const list = generatePromptVariations({
@@ -400,8 +519,7 @@ export function StudioPage() {
   };
 
   const handleToggleNegativePreset = (chip: string) => {
-    const negKey = activeCategorySlug === 'video' ? 'negativeInstructions' : 'negativePrompt';
-    const existingVal = (formValues[negKey] || '').trim();
+    const existingVal = (formValues[negFieldKey] || '').trim();
     const parts = existingVal
       .split(',')
       .map((s) => s.trim())
@@ -410,13 +528,14 @@ export function StudioPage() {
     const next = exists
       ? parts.filter((p) => p.toLowerCase() !== chip.toLowerCase())
       : [...parts, chip];
-    handleFieldChange(negKey, next.join(', '));
+    handleFieldChange(negFieldKey, next.join(', '));
   };
 
   const handleDownloadTxt = () => {
     if (!activePromptText.trim()) return;
     const slug = (saveTitle || activeCategorySlug).toLowerCase().replace(/[^a-z0-9]+/g, '-');
     downloadTextFile(`${slug || 'promptcraft'}-prompt.txt`, activePromptText);
+    setDownloadMenuOpen(false);
     flashStatus('Downloaded TXT file.');
   };
 
@@ -432,12 +551,13 @@ export function StudioPage() {
     });
     const slug = (saveTitle || activeCategorySlug).toLowerCase().replace(/[^a-z0-9]+/g, '-');
     downloadTextFile(`${slug || 'promptcraft'}-prompt.md`, md, 'text/markdown;charset=utf-8');
+    setDownloadMenuOpen(false);
     flashStatus('Downloaded Markdown file.');
   };
 
   const handleOpenSave = () => {
     if (!activePromptText.trim()) {
-      flashStatus('Enter your prompt inputs before saving.');
+      flashStatus('Enter your prompt idea before saving.');
       return;
     }
     const defaultTitle =
@@ -448,7 +568,6 @@ export function StudioPage() {
     setSaveTitle(defaultTitle);
 
     if (!user) {
-      // Save locally for Guest AND offer Google Sign-In for Cloud Save
       saveGuestPrompt({
         title: defaultTitle,
         categoryId: activeCategorySlug,
@@ -457,9 +576,9 @@ export function StudioPage() {
         negativePrompt: generated.negativePrompt,
         formValues,
       });
-      flashStatus('Saved to local browser drafts. Sign in with Google for cloud sync.');
+      flashStatus('Saved to local browser drafts. Sign in for cloud sync.');
       openLoginPrompt(
-        'Your prompt was saved to local browser drafts. Sign in with Google to save permanently in your Cloud Workspace and organize into folders.'
+        'Your prompt was saved to local browser drafts. Sign in with Google or GitHub to save permanently in your Cloud Workspace and organize into folders.'
       );
       return;
     }
@@ -496,6 +615,7 @@ export function StudioPage() {
     setFormValues({});
     setEditedOutput('');
     setIsManualEdit(false);
+    setEditModeOpen(false);
     setSectionOrder([]);
     setImprovementNotes([]);
     setSaveTitle('');
@@ -503,33 +623,55 @@ export function StudioPage() {
     flashStatus('Form cleared.');
   };
 
+  const handleToggleEdit = () => {
+    setEditModeOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setTimeout(() => resultTextareaRef.current?.focus(), 60);
+      }
+      return next;
+    });
+  };
+
   const negativePresets =
     NEGATIVE_PROMPT_PRESETS[activeCategorySlug] || NEGATIVE_PROMPT_PRESETS.custom;
-  const negFieldKey = activeCategorySlug === 'video' ? 'negativeInstructions' : 'negativePrompt';
+  const platformOptions =
+    PLATFORM_OPTIONS_BY_CATEGORY[activeCategorySlug] || PLATFORM_OPTIONS_BY_CATEGORY.custom;
+  const headingMeta = GENERATOR_HEADINGS[activeCategorySlug] || {
+    title: `${activeCategory?.name || 'Prompt'} Generator`,
+    subtitle: activeCategory?.description || 'Create structured, high-precision prompts for any AI platform.',
+    ideaPlaceholder: primaryField?.placeholder || 'Describe what you want to create...',
+  };
+
+  const primaryKey = primaryField?.key || 'subject';
+  const ideaValue = formValues[primaryKey] || '';
 
   const compareOptions = [
     { id: 'current', name: 'Current Studio Prompt', promptText: activePromptText },
     ...variations,
   ];
   const leftCompare = compareOptions.find((v) => v.id === compareLeftId) || compareOptions[0];
-  const rightCompare = compareOptions.find((v) => v.id === compareRightId) || compareOptions[1] || compareOptions[0];
+  const rightCompare =
+    compareOptions.find((v) => v.id === compareRightId) || compareOptions[1] || compareOptions[0];
 
   return (
     <AppShell
-      title="Prompt Studio"
-      subtitle="Deterministic template-based prompt composition & quality checklist"
+      breadcrumbs={[
+        { label: 'Prompt Studio', to: '/studio' },
+        { label: headingMeta.title },
+      ]}
       actions={
         statusMessage ? (
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-[#5B21B6] bg-[#EFE9FF] px-3 py-1.5 rounded-lg">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B21B6] bg-[#EFE9FF] px-3 py-1.5 rounded-xl">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             {statusMessage}
           </span>
         ) : undefined
       }
     >
-      <div className="space-y-6">
-        {/* Category Switcher Bar */}
-        <div className="pc-surface rounded-2xl p-2 flex items-center gap-1.5 overflow-x-auto">
+      <div className="space-y-5">
+        {/* Category Switcher Strip */}
+        <div className="bg-white/90 rounded-2xl p-1.5 border border-indigo-100/90 shadow-xs flex items-center gap-1.5 overflow-x-auto">
           {categories
             .filter((c) => c.enabled)
             .map((cat) => {
@@ -539,341 +681,524 @@ export function StudioPage() {
                   key={cat.id}
                   type="button"
                   onClick={() => navigate(`/studio/${cat.slug}`)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     active
-                      ? 'pc-gradient-cta text-white shadow-xs'
+                      ? 'bg-gradient-to-r from-[#7C3AED] to-[#5B52F0] text-white shadow-sm'
                       : 'text-[#4E5A74] hover:bg-[#F3EEFF] hover:text-[#5B21B6]'
                   }`}
                 >
-                  <span>{cat.name.replace('AI ', '').replace(' Prompts', '')}</span>
+                  <span>{cat.name.replace(' Prompts', '').replace('AI ', '')}</span>
                 </button>
               );
             })}
         </div>
 
-        {/* Main 2-Column Studio Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* LEFT COLUMN: Dynamic Parameter Form */}
-          <div className="xl:col-span-6 space-y-5">
-            <div className="pc-surface rounded-3xl p-5 sm:p-6 space-y-5">
-              {/* Category Header & Subcategory + Starter Template Loader */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-indigo-100">
-                <div className="flex items-center gap-3">
-                  <CategoryIcon icon={activeCategory?.icon} accent={activeCategory?.accent} />
-                  <div>
-                    <h2 className="font-display text-lg font-bold text-[#0F172A]">
-                      {activeCategory?.name || 'Prompt Studio'}
-                    </h2>
-                    <p className="text-xs text-[#6C7893]">{activeCategory?.description}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleClearForm}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-100 text-xs font-medium text-[#4E5A74] hover:text-rose-600 hover:border-rose-200 transition-colors cursor-pointer self-start sm:self-center shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Clear Form
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="studio-subcategory" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                    Subcategory
-                  </label>
-                  <select
-                    id="studio-subcategory"
-                    value={subcategoryId}
-                    onChange={(e) => {
-                      setIsManualEdit(false);
-                      setSubcategoryId(e.target.value);
-                    }}
-                    className="w-full rounded-xl border border-indigo-200/90 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
-                  >
-                    {categorySubcategories.map((sub) => (
-                      <option key={sub.id} value={sub.id}>
-                        {sub.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="studio-template-loader" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                    Load Starter Template
-                  </label>
-                  <select
-                    id="studio-template-loader"
-                    defaultValue=""
-                    onChange={(e) => {
-                      if (e.target.value) handleApplyTemplate(e.target.value);
-                      e.target.value = '';
-                    }}
-                    className="w-full rounded-xl border border-indigo-200/90 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
-                  >
-                    <option value="">Choose a starter preset...</option>
-                    {categoryTemplates.map((tpl) => (
-                      <option key={tpl.id} value={tpl.slug}>
-                        {tpl.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Dynamic Fields */}
-              <div className="space-y-4">
-                {categoryFields.map((field) => {
-                  // Conditional field visibility configured by Admin Panel
-                  if (
-                    field.visibleWhenField &&
-                    field.visibleWhenValue &&
-                    (formValues[field.visibleWhenField] || '') !== field.visibleWhenValue
-                  ) {
-                    return null;
-                  }
-
-                  const val = formValues[field.key] || '';
-                  return (
-                    <div key={field.id}>
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <label
-                          htmlFor={`field-${field.key}`}
-                          className="text-xs font-semibold text-[#0F172A]"
-                        >
-                          {field.label}
-                          {field.required && <span className="text-[#6D28D9] ml-1">*</span>}
-                        </label>
-                        {field.helpText && (
-                          <span className="text-[11px] text-[#6C7893] truncate max-w-[60%]">
-                            {field.helpText}
-                          </span>
-                        )}
-                      </div>
-
-                      {field.fieldType === 'textarea' ? (
-                        <textarea
-                          id={`field-${field.key}`}
-                          rows={field.required ? 3 : 2}
-                          value={val}
-                          onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                          placeholder={field.placeholder}
-                          className="w-full rounded-xl border border-indigo-200/80 bg-white/95 px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
-                        />
-                      ) : field.fieldType === 'select' && field.options ? (
-                        <select
-                          id={`field-${field.key}`}
-                          value={val}
-                          onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                          className="w-full rounded-xl border border-indigo-200/80 bg-white/95 px-3.5 py-2.5 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
-                        >
-                          <option value="">Select {field.label.toLowerCase()} (optional)</option>
-                          {field.options.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          id={`field-${field.key}`}
-                          type={field.fieldType === 'number' ? 'number' : 'text'}
-                          value={val}
-                          onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                          placeholder={field.placeholder}
-                          className="w-full rounded-xl border border-indigo-200/80 bg-white/95 px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Negative Prompt Builder Quick Chips */}
-              <div className="pt-4 border-t border-indigo-100">
-                <p className="text-xs font-semibold text-[#0F172A] mb-2">
-                  Negative Prompt Builder (click to toggle exclusions)
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {negativePresets.map((chip) => {
-                    const active = (formValues[negFieldKey] || '')
-                      .toLowerCase()
-                      .includes(chip.toLowerCase());
-                    return (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => handleToggleNegativePreset(chip)}
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#EFE9FF] border-[#6D28D9]/40 text-[#5B21B6]'
-                            : 'bg-white border-indigo-100 text-[#4E5A74] hover:border-indigo-200'
-                        }`}
-                      >
-                        {active ? '− ' : '+ '}
-                        {chip}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+        {/* Generator Title Row */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <CategoryIcon icon={activeCategory?.icon} accent={activeCategory?.accent} size="lg" />
+            <div>
+              <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#121633]">
+                {headingMeta.title}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#54607E] mt-0.5">{headingMeta.subtitle}</p>
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Live Output, Section Order, Variations & Quality Checklist */}
-          <div className="xl:col-span-6 space-y-5 xl:sticky xl:top-20">
-            <div className="pc-surface-elevated rounded-3xl p-5 sm:p-6 space-y-4">
-              {/* Output Header & Format Toggle */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-lg font-bold text-[#0F172A]">
-                    Generated Prompt Output
-                  </h2>
-                  <div className="flex items-center gap-2 text-xs text-[#6C7893] mt-0.5 tabular-nums">
-                    <span>{activeWordCount} words</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{activeCharCount} chars</span>
-                    <span aria-hidden="true">·</span>
-                    <span>~{activeTokens} est. tokens</span>
-                  </div>
+          <div className="flex items-center gap-2 self-start sm:self-center">
+            {categoryTemplates.length > 0 && (
+              <select
+                aria-label="Load starter template"
+                defaultValue=""
+                onChange={(e) => {
+                  if (e.target.value) handleApplyTemplate(e.target.value);
+                  e.target.value = '';
+                }}
+                className="rounded-xl border border-indigo-200/90 bg-white px-3 py-2 text-xs font-semibold text-[#121633] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30 max-w-[200px]"
+              >
+                <option value="">Load Starter Template...</option>
+                {categoryTemplates.map((tpl) => (
+                  <option key={tpl.id} value={tpl.slug}>
+                    {tpl.title}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={handleClearForm}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-indigo-100 text-xs font-semibold text-[#54607E] hover:text-rose-600 hover:border-rose-200 transition-colors cursor-pointer shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Clear
+            </button>
+          </div>
+        </div>
+
+        {/* Main 2-Column Generator Split Matching Reference */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* LEFT CARD: Describe Your Idea + Selectors + Advanced Options + Negative Prompt + Generate Button */}
+          <div className="xl:col-span-7 bg-white rounded-3xl p-5 sm:p-6 border border-indigo-100/90 shadow-xs space-y-5">
+            {/* Describe Your Idea * */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label htmlFor="studio-idea-input" className="text-sm font-bold text-[#121633]">
+                  Describe Your Idea <span className="text-rose-500">*</span>
+                </label>
+                <span className="text-xs font-medium text-[#6C7893] tabular-nums">
+                  {ideaValue.length} / 1000
+                </span>
+              </div>
+              <textarea
+                id="studio-idea-input"
+                rows={4}
+                value={ideaValue}
+                onChange={(e) => handleFieldChange(primaryKey, e.target.value)}
+                placeholder={headingMeta.ideaPlaceholder}
+                className="w-full rounded-2xl border border-indigo-200/90 bg-[#FCFBFF] px-4 py-3 text-sm text-[#121633] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30 focus:border-[#7C3AED] transition-all resize-y"
+              />
+            </div>
+
+            {/* 3-Column Core Controls Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {/* AI Platform */}
+              <div>
+                <label htmlFor="studio-platform" className="block text-xs font-bold text-[#121633] mb-1.5">
+                  AI Platform
+                </label>
+                <select
+                  id="studio-platform"
+                  value={formValues.aiPlatform || ''}
+                  onChange={(e) => handleFieldChange('aiPlatform', e.target.value)}
+                  className="w-full rounded-xl border border-indigo-200/90 bg-white px-3 py-2.5 text-xs sm:text-sm text-[#121633] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+                >
+                  <option value="">Any Platform</option>
+                  {platformOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Up to 4 Category-Specific Selectors (Style, Aspect Ratio, Lighting, Quality, etc.) */}
+              {quickFields.map((field) => (
+                <div key={field.id}>
+                  <label
+                    htmlFor={`quick-${field.key}`}
+                    className="block text-xs font-bold text-[#121633] mb-1.5 truncate"
+                  >
+                    {field.label}
+                  </label>
+                  <select
+                    id={`quick-${field.key}`}
+                    value={formValues[field.key] || ''}
+                    onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                    className="w-full rounded-xl border border-indigo-200/90 bg-white px-3 py-2.5 text-xs sm:text-sm text-[#121633] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+                  >
+                    <option value="">Default / Optional</option>
+                    {(field.options || []).map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+
+              {/* Language Selector */}
+              <div>
+                <label htmlFor="studio-language" className="block text-xs font-bold text-[#121633] mb-1.5">
+                  Language
+                </label>
+                <select
+                  id="studio-language"
+                  value={formValues.language || 'English'}
+                  onChange={(e) => handleFieldChange('language', e.target.value)}
+                  className="w-full rounded-xl border border-indigo-200/90 bg-white px-3 py-2.5 text-xs sm:text-sm text-[#121633] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+                >
+                  {LANGUAGE_OPTIONS.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Collapsible Advanced Options Accordion */}
+            <div className="rounded-2xl border border-indigo-100/90 bg-[#F7F5FF]/75 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((v) => !v)}
+                aria-expanded={advancedOpen}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs sm:text-sm font-bold text-[#4C1D95] hover:bg-[#EFE9FF]/70 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-200 ${
+                      advancedOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                  Advanced Options ({advancedFields.length + 1} controls)
+                </span>
+                <span className="text-[11px] font-medium text-[#6C7893]">
+                  {advancedOpen ? 'Hide' : 'Subcategory & detailed parameters'}
+                </span>
+              </button>
+
+              <AnimatePresence initial={false}>
+                {advancedOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="px-4 pb-4 pt-2 border-t border-indigo-100/80 space-y-4">
+                      {/* Subcategory */}
+                      {categorySubcategories.length > 0 && (
+                        <div>
+                          <label
+                            htmlFor="studio-subcategory"
+                            className="block text-xs font-bold text-[#121633] mb-1.5"
+                          >
+                            Subcategory Focus
+                          </label>
+                          <select
+                            id="studio-subcategory"
+                            value={subcategoryId}
+                            onChange={(e) => {
+                              setIsManualEdit(false);
+                              setSubcategoryId(e.target.value);
+                            }}
+                            className="w-full rounded-xl border border-indigo-200/90 bg-white px-3.5 py-2 text-sm text-[#121633]"
+                          >
+                            {categorySubcategories.map((sub) => (
+                              <option key={sub.id} value={sub.id}>
+                                {sub.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {/* Remaining Category Fields */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        {advancedFields.map((field) => {
+                          if (
+                            field.visibleWhenField &&
+                            field.visibleWhenValue &&
+                            (formValues[field.visibleWhenField] || '') !== field.visibleWhenValue
+                          ) {
+                            return null;
+                          }
+                          const val = formValues[field.key] || '';
+                          return (
+                            <div
+                              key={field.id}
+                              className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}
+                            >
+                              <label
+                                htmlFor={`adv-${field.key}`}
+                                className="block text-xs font-bold text-[#121633] mb-1.5"
+                              >
+                                {field.label}
+                              </label>
+                              {field.fieldType === 'textarea' ? (
+                                <textarea
+                                  id={`adv-${field.key}`}
+                                  rows={2}
+                                  value={val}
+                                  onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                                  placeholder={field.placeholder}
+                                  className="w-full rounded-xl border border-indigo-200/90 bg-white px-3.5 py-2 text-xs sm:text-sm text-[#121633] placeholder:text-[#94A3B8]"
+                                />
+                              ) : field.fieldType === 'select' && field.options ? (
+                                <select
+                                  id={`adv-${field.key}`}
+                                  value={val}
+                                  onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                                  className="w-full rounded-xl border border-indigo-200/90 bg-white px-3.5 py-2 text-xs sm:text-sm text-[#121633]"
+                                >
+                                  <option value="">Optional</option>
+                                  {field.options.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  id={`adv-${field.key}`}
+                                  type={field.fieldType === 'number' ? 'number' : 'text'}
+                                  value={val}
+                                  onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                                  placeholder={field.placeholder}
+                                  className="w-full rounded-xl border border-indigo-200/90 bg-white px-3.5 py-2 text-xs sm:text-sm text-[#121633] placeholder:text-[#94A3B8]"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Negative Prompt Quick Chips */}
+                      <div>
+                        <p className="text-xs font-bold text-[#121633] mb-2">
+                          Quick Exclusion Presets
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {negativePresets.map((chip) => {
+                            const active = (formValues[negFieldKey] || '')
+                              .toLowerCase()
+                              .includes(chip.toLowerCase());
+                            return (
+                              <button
+                                key={chip}
+                                type="button"
+                                onClick={() => handleToggleNegativePreset(chip)}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-[#EFE9FF] border-[#7C3AED]/45 text-[#5B21B6]'
+                                    : 'bg-white border-indigo-100 text-[#4E5A74] hover:border-indigo-200'
+                                }`}
+                              >
+                                {active ? '− ' : '+ '}
+                                {chip}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Negative Prompt (Optional) */}
+            <div>
+              <label htmlFor="studio-negative" className="block text-xs font-bold text-[#121633] mb-1.5">
+                Negative Prompt (Optional)
+              </label>
+              <input
+                id="studio-negative"
+                type="text"
+                value={formValues[negFieldKey] || ''}
+                onChange={(e) => handleFieldChange(negFieldKey, e.target.value)}
+                placeholder="e.g. blurry, low quality, text, watermark..."
+                className="w-full rounded-xl border border-indigo-200/90 bg-[#FCFBFF] px-4 py-2.5 text-sm text-[#121633] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+              />
+            </div>
+
+            {/* Primary Glowing Generate Prompt Button */}
+            <button
+              type="button"
+              onClick={() => void handleRegenerate()}
+              disabled={regeneratingApi}
+              className="w-full py-3.5 px-6 rounded-2xl pc-gradient-cta text-white text-sm sm:text-base font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              {regeneratingApi ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Zap className="w-4 h-4" />
+              )}
+              {regeneratingApi ? 'Generating Prompt...' : 'Generate Prompt'}
+            </button>
+          </div>
+
+          {/* RIGHT CARD: Result Panel Matching Reference */}
+          <div className="xl:col-span-5 space-y-4 xl:sticky xl:top-20">
+            <div className="rounded-3xl bg-[#F6F3FF] border border-indigo-200/80 p-5 shadow-xs space-y-4">
+              {/* Result Top Row */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-[#7C3AED]" />
+                  <h2 className="font-display text-base font-extrabold text-[#121633]">Result</h2>
+                  <span className="text-[11px] text-[#6C7893] tabular-nums hidden sm:inline">
+                    · {activeWordCount} words · ~{activeTokens} tokens
+                  </span>
                 </div>
 
-                <div className="inline-flex items-center p-1 rounded-xl bg-[#F4F1FF] border border-indigo-100">
+                <div className="flex items-center gap-2">
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-white border border-indigo-100 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsManualEdit(false);
+                        setOutputStyle('prose');
+                      }}
+                      className={`px-2 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                        outputStyle === 'prose' ? 'bg-[#EFE9FF] text-[#5B21B6]' : 'text-[#6C7893]'
+                      }`}
+                    >
+                      Prose
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsManualEdit(false);
+                        setOutputStyle('structured');
+                      }}
+                      className={`px-2 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                        outputStyle === 'structured' ? 'bg-[#EFE9FF] text-[#5B21B6]' : 'text-[#6C7893]'
+                      }`}
+                    >
+                      Structured
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsManualEdit(false);
-                      setOutputStyle('structured');
-                    }}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                      outputStyle === 'structured'
-                        ? 'bg-white text-[#5B21B6] shadow-xs'
-                        : 'text-[#4E5A74]'
-                    }`}
+                    onClick={() => void handleCopy()}
+                    disabled={!activePromptText.trim()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-indigo-200 hover:border-[#7C3AED] text-xs font-bold text-[#121633] transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    Structured
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsManualEdit(false);
-                      setOutputStyle('prose');
-                    }}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                      outputStyle === 'prose'
-                        ? 'bg-white text-[#5B21B6] shadow-xs'
-                        : 'text-[#4E5A74]'
-                    }`}
-                  >
-                    Fluid Prose
+                    {copied ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-[#6D28D9]" />
+                    )}
+                    {copied ? 'Copied' : 'Copy'}
                   </button>
                 </div>
               </div>
 
-              {/* Editable Output Textarea */}
-              <div className="relative">
-                <textarea
-                  rows={11}
-                  value={activePromptText}
-                  onChange={(e) => {
-                    setIsManualEdit(true);
-                    setEditedOutput(e.target.value);
-                  }}
-                  placeholder="Start filling fields on the left (or load a starter template) to compose your structured prompt..."
-                  className="w-full rounded-2xl border border-indigo-200/90 bg-[#FCFBFF] p-4 text-sm leading-relaxed text-[#0F172A] font-mono focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
-                />
-                {isManualEdit && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsManualEdit(false);
-                      setEditedOutput(generated.promptText);
-                    }}
-                    className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-[#6D28D9] hover:underline cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Reset manual edits to synced template output
-                  </button>
+              {/* Generated Prompt Content Surface */}
+              <div className="rounded-2xl bg-white border border-indigo-100/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-bold text-[#5B21B6]">Generated Prompt</span>
+                  <span className="text-[11px] text-[#6C7893] tabular-nums">{activeCharCount} chars</span>
+                </div>
+
+                {editModeOpen ? (
+                  <div>
+                    <textarea
+                      ref={resultTextareaRef}
+                      rows={9}
+                      value={activePromptText}
+                      onChange={(e) => {
+                        setIsManualEdit(true);
+                        setEditedOutput(e.target.value);
+                      }}
+                      placeholder="Your structured prompt will appear here..."
+                      className="w-full rounded-xl border border-indigo-200 bg-[#FCFBFF] p-3 text-sm leading-relaxed text-[#121633] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+                    />
+                    {isManualEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsManualEdit(false);
+                          setEditedOutput(generated.promptText);
+                        }}
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#6D28D9] hover:underline cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Reset manual edits
+                      </button>
+                    )}
+                  </div>
+                ) : activePromptText.trim() ? (
+                  <div className="min-h-[170px] max-h-[300px] overflow-y-auto text-sm leading-relaxed text-[#1E2440] whitespace-pre-wrap">
+                    {activePromptText}
+                  </div>
+                ) : (
+                  <div className="min-h-[170px] flex flex-col items-center justify-center text-center px-4 py-8">
+                    <Sparkles className="w-7 h-7 text-[#7C3AED]/60 mb-2" />
+                    <p className="text-sm font-semibold text-[#121633]">Ready to craft your prompt</p>
+                    <p className="text-xs text-[#6C7893] mt-1 max-w-xs">
+                      Describe your idea on the left or pick a starter template to see your structured prompt appear live here.
+                    </p>
+                  </div>
                 )}
               </div>
 
-              {/* Primary Action Toolbar */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopy()}
-                  disabled={!activePromptText.trim()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl pc-gradient-cta text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied ? 'Copied' : 'Copy Prompt'}
-                </button>
+              {/* Action Buttons Grid Matching Reference (Row 1: Improve, Variations | Row 2: Save, Download, Edit) */}
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleImprove}
+                    className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white hover:bg-[#EFE9FF] border border-indigo-200/90 text-xs sm:text-sm font-bold text-[#4C1D95] transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4 text-[#7C3AED]" />
+                    Improve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGenerateVariations}
+                    disabled={!activePromptText.trim()}
+                    className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white hover:bg-[#EEF2FF] border border-indigo-200/90 text-xs sm:text-sm font-bold text-[#121633] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className="w-4 h-4 text-[#3B82F6]" />
+                    Variations
+                  </button>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => void handleRegenerate()}
-                  disabled={regeneratingApi || !activePromptText.trim()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2E1065] text-white text-xs font-semibold hover:bg-[#3B1780] transition-colors cursor-pointer disabled:opacity-50"
-                  title="Regenerate & record to history (Ctrl+Enter)"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${regeneratingApi ? 'animate-spin' : ''}`} />
-                  {regeneratingApi ? 'Generating...' : 'Regenerate'}
-                </button>
+                <div className="grid grid-cols-3 gap-2.5 relative">
+                  <button
+                    type="button"
+                    onClick={handleOpenSave}
+                    disabled={!activePromptText.trim()}
+                    className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white hover:bg-[#F5F2FF] border border-indigo-200/90 text-xs sm:text-sm font-bold text-[#121633] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Bookmark className="w-4 h-4 text-[#6D28D9]" />
+                    Save
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleImprove}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EFE9FF] text-[#5B21B6] hover:bg-[#E4DAFF] text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Improve Prompt
-                </button>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setDownloadMenuOpen((v) => !v)}
+                      disabled={!activePromptText.trim()}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white hover:bg-[#F5F2FF] border border-indigo-200/90 text-xs sm:text-sm font-bold text-[#121633] transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Download className="w-4 h-4 text-[#4F46E5]" />
+                      Download
+                    </button>
+                    {downloadMenuOpen && activePromptText.trim() && (
+                      <div className="absolute right-0 bottom-full mb-2 w-44 rounded-xl bg-white border border-indigo-100 shadow-xl py-1.5 z-30">
+                        <button
+                          type="button"
+                          onClick={handleDownloadTxt}
+                          className="w-full text-left px-3.5 py-2 text-xs font-semibold text-[#121633] hover:bg-[#F5F2FF] flex items-center gap-2 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#6D28D9]" />
+                          Download .TXT
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadMd}
+                          className="w-full text-left px-3.5 py-2 text-xs font-semibold text-[#121633] hover:bg-[#F5F2FF] flex items-center gap-2 cursor-pointer"
+                        >
+                          <FileDown className="w-3.5 h-3.5 text-[#4F46E5]" />
+                          Download .MD
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={handleGenerateVariations}
-                  disabled={!activePromptText.trim()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-indigo-200 text-[#0F172A] hover:bg-[#F8F7FF] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <GitBranch className="w-3.5 h-3.5 text-[#3B82F6]" />
-                  Variations & Compare
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleOpenSave}
-                  disabled={!activePromptText.trim()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-indigo-200 text-[#0F172A] hover:border-[#6D28D9]/50 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <Bookmark className="w-3.5 h-3.5 text-[#6D28D9]" />
-                  {user ? 'Save to Cloud' : 'Save Draft'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadTxt}
-                  disabled={!activePromptText.trim()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-indigo-100 text-[#4E5A74] hover:text-[#0F172A] text-xs font-medium cursor-pointer disabled:opacity-50"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  TXT
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadMd}
-                  disabled={!activePromptText.trim()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-indigo-100 text-[#4E5A74] hover:text-[#0F172A] text-xs font-medium cursor-pointer disabled:opacity-50"
-                >
-                  <FileDown className="w-3.5 h-3.5" />
-                  Markdown
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleEdit}
+                    disabled={!activePromptText.trim() && !editModeOpen}
+                    className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                      editModeOpen
+                        ? 'bg-[#6D28D9] border-[#6D28D9] text-white'
+                        : 'bg-white hover:bg-[#F5F2FF] border-indigo-200/90 text-[#121633]'
+                    }`}
+                  >
+                    <Edit3 className="w-4 h-4" />
+                    {editModeOpen ? 'Done' : 'Edit'}
+                  </button>
+                </div>
               </div>
 
               {improvementNotes.length > 0 && (
-                <div className="rounded-2xl bg-[#F4F1FF] border border-indigo-200/80 p-3.5 text-xs text-[#4C1D95]">
-                  <p className="font-semibold mb-1">Deterministic Improvements Applied:</p>
+                <div className="rounded-2xl bg-white/90 border border-indigo-200/80 p-3.5 text-xs text-[#4C1D95]">
+                  <p className="font-bold mb-1">Improvements Applied:</p>
                   <ul className="list-disc pl-4 space-y-0.5">
                     {improvementNotes.map((note) => (
                       <li key={note}>{note}</li>
@@ -881,109 +1206,121 @@ export function StudioPage() {
                   </ul>
                 </div>
               )}
-
-              {/* Prompt Section Rearrangement */}
-              {generated.sections.length > 1 && (
-                <div className="pt-3 border-t border-indigo-100">
-                  <p className="text-xs font-semibold text-[#0F172A] mb-2">
-                    Prompt Section Order (rearrange sequence)
-                  </p>
-                  <div className="space-y-1.5">
-                    {generated.sections.map((sec, idx) => (
-                      <div
-                        key={sec.id}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F8F7FF] border border-indigo-100 text-xs"
-                      >
-                        <span className="font-medium text-[#0F172A]">
-                          {idx + 1}. {sec.label}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => handleMoveSection(idx, -1)}
-                            className="p-1 rounded hover:bg-white text-[#4E5A74] disabled:opacity-30 cursor-pointer"
-                            aria-label={`Move ${sec.label} up`}
-                          >
-                            <ArrowUp className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === generated.sections.length - 1}
-                            onClick={() => handleMoveSection(idx, 1)}
-                            className="p-1 rounded hover:bg-white text-[#4E5A74] disabled:opacity-30 cursor-pointer"
-                            aria-label={`Move ${sec.label} down`}
-                          >
-                            <ArrowDown className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
 
-            {/* Prompt Quality Checklist (Transparent Heuristic Evaluation) */}
-            <div className="pc-surface rounded-3xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-display text-base font-bold text-[#0F172A]">
-                    Prompt Quality Checklist
+            {/* Collapsible Quality Checklist & Section Order */}
+            <div className="bg-white rounded-3xl border border-indigo-100/90 shadow-xs overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setChecklistOpen((v) => !v)}
+                className="w-full px-5 py-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#FAF9FF] transition-colors"
+              >
+                <div className="text-left">
+                  <h3 className="font-display text-sm font-bold text-[#121633]">
+                    Quality Checklist & Section Order
                   </h3>
-                  <p className="text-xs text-[#6C7893]">
-                    Deterministic structural audit — checks completeness and conflicts locally without calling an external AI model.
+                  <p className="text-[11px] text-[#6C7893]">
+                    Deterministic structural audit — checks completeness and parameter conflicts locally.
                   </p>
                 </div>
-                <span className="font-mono text-sm font-bold text-[#5B21B6] tabular-nums shrink-0">
-                  {generated.readinessScore}%
-                </span>
-              </div>
-
-              {generated.warnings.length > 0 && (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-1">
-                  {generated.warnings.map((w) => (
-                    <p key={w} className="text-xs text-amber-800 flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{w}</span>
-                    </p>
-                  ))}
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-[#EFE9FF] text-[#5B21B6] tabular-nums">
+                    {generated.readinessScore}%
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#6C7893] transition-transform ${
+                      checklistOpen ? 'rotate-180' : ''
+                    }`}
+                  />
                 </div>
-              )}
+              </button>
 
-              <ul className="space-y-2">
-                {generated.checklist.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-start justify-between gap-3 py-2 border-b border-indigo-50 last:border-0 text-xs"
-                  >
-                    <div className="flex items-start gap-2.5">
-                      {item.status === 'pass' ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      ) : item.status === 'warn' ? (
-                        <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                      ) : (
-                        <AlertCircle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                      )}
-                      <div>
-                        <p className="font-semibold text-[#0F172A]">{item.label}</p>
-                        <p className="text-[#6C7893]">{item.detail}</p>
+              {checklistOpen && (
+                <div className="px-5 pb-5 pt-2 border-t border-indigo-100/80 space-y-4">
+                  {generated.warnings.length > 0 && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-1">
+                      {generated.warnings.map((w) => (
+                        <p key={w} className="text-xs text-amber-800 flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>{w}</span>
+                        </p>
+                      ))}
+                    </div>
+                  )}
+
+                  <ul className="space-y-1.5">
+                    {generated.checklist.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-start justify-between gap-3 py-1.5 border-b border-indigo-50 last:border-0 text-xs"
+                      >
+                        <div className="flex items-start gap-2">
+                          {item.status === 'pass' ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          ) : item.status === 'warn' ? (
+                            <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                          )}
+                          <div>
+                            <p className="font-semibold text-[#121633]">{item.label}</p>
+                            <p className="text-[#6C7893]">{item.detail}</p>
+                          </div>
+                        </div>
+                        <span
+                          className={`font-semibold shrink-0 ${
+                            item.status === 'pass'
+                              ? 'text-emerald-700'
+                              : item.status === 'warn'
+                              ? 'text-amber-700'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {item.status === 'pass' ? 'Ready' : item.status === 'warn' ? 'Optional' : 'Needs input'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {generated.sections.length > 1 && (
+                    <div className="pt-3 border-t border-indigo-100">
+                      <p className="text-xs font-bold text-[#121633] mb-2">Rearrange Prompt Sections</p>
+                      <div className="space-y-1.5">
+                        {generated.sections.map((sec, idx) => (
+                          <div
+                            key={sec.id}
+                            className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#FAF9FF] border border-indigo-100 text-xs"
+                          >
+                            <span className="font-medium text-[#121633]">
+                              {idx + 1}. {sec.label}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveSection(idx, -1)}
+                                className="p-1 rounded hover:bg-white text-[#4E5A74] disabled:opacity-30 cursor-pointer"
+                                aria-label={`Move ${sec.label} up`}
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === generated.sections.length - 1}
+                                onClick={() => handleMoveSection(idx, 1)}
+                                className="p-1 rounded hover:bg-white text-[#4E5A74] disabled:opacity-30 cursor-pointer"
+                                aria-label={`Move ${sec.label} down`}
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                    <span
-                      className={`font-semibold shrink-0 ${
-                        item.status === 'pass'
-                          ? 'text-emerald-700'
-                          : item.status === 'warn'
-                            ? 'text-amber-700'
-                            : 'text-slate-500'
-                      }`}
-                    >
-                      {item.status === 'pass' ? 'Ready' : item.status === 'warn' ? 'Optional' : 'Needs input'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -992,7 +1329,7 @@ export function StudioPage() {
       {/* Save to Cloud Workspace Modal */}
       {saveModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0B24]/55 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -1001,7 +1338,7 @@ export function StudioPage() {
             className="bg-white rounded-3xl border border-indigo-100 shadow-2xl max-w-md w-full p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-[#0F172A]">Save to Cloud Workspace</h2>
+              <h2 className="font-display text-lg font-bold text-[#121633]">Save to Cloud Workspace</h2>
               <button
                 type="button"
                 onClick={() => setSaveModalOpen(false)}
@@ -1012,23 +1349,23 @@ export function StudioPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#0F172A] mb-1">Prompt Title</label>
+              <label className="block text-xs font-semibold text-[#121633] mb-1">Prompt Title</label>
               <input
                 type="text"
                 required
                 maxLength={180}
                 value={saveTitle}
                 onChange={(e) => setSaveTitle(e.target.value)}
-                className="w-full rounded-xl border border-indigo-200 px-3.5 py-2.5 text-sm text-[#0F172A]"
+                className="w-full rounded-xl border border-indigo-200 px-3.5 py-2.5 text-sm text-[#121633]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#0F172A] mb-1">Folder (Optional)</label>
+              <label className="block text-xs font-semibold text-[#121633] mb-1">Folder (Optional)</label>
               <select
                 value={saveFolderId}
                 onChange={(e) => setSaveFolderId(e.target.value)}
-                className="w-full rounded-xl border border-indigo-200 px-3.5 py-2.5 text-sm text-[#0F172A] bg-white"
+                className="w-full rounded-xl border border-indigo-200 px-3.5 py-2.5 text-sm text-[#121633] bg-white"
               >
                 <option value="">No folder (All Prompts)</option>
                 {folders.map((f) => (
@@ -1040,7 +1377,7 @@ export function StudioPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#0F172A] mb-1">
+              <label className="block text-xs font-semibold text-[#121633] mb-1">
                 Tags (comma-separated)
               </label>
               <input
@@ -1048,7 +1385,7 @@ export function StudioPage() {
                 value={saveTags}
                 onChange={(e) => setSaveTags(e.target.value)}
                 placeholder="e.g., portrait, campaign, v2"
-                className="w-full rounded-xl border border-indigo-200 px-3.5 py-2.5 text-sm text-[#0F172A]"
+                className="w-full rounded-xl border border-indigo-200 px-3.5 py-2.5 text-sm text-[#121633]"
               />
             </div>
 
@@ -1076,7 +1413,7 @@ export function StudioPage() {
       {/* Variations & Side-by-Side Comparison Modal */}
       {showCompareModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0B24]/55 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -1085,11 +1422,11 @@ export function StudioPage() {
               <div className="flex items-center gap-2.5">
                 <Columns2 className="w-5 h-5 text-[#6D28D9]" />
                 <div>
-                  <h2 className="font-display text-lg font-bold text-[#0F172A]">
-                    Prompt Variations & Side-by-Side Comparison
+                  <h2 className="font-display text-lg font-bold text-[#121633]">
+                    Prompt Variations & Comparison
                   </h2>
                   <p className="text-xs text-[#6C7893]">
-                    Compare structural formats and adopt any variation directly into the Studio editor.
+                    Compare structural formats and adopt any variation directly into the Result panel.
                   </p>
                 </div>
               </div>
@@ -1112,7 +1449,7 @@ export function StudioPage() {
                     <select
                       value={pane.value}
                       onChange={(e) => pane.onChange(e.target.value)}
-                      className="rounded-xl border border-indigo-200 bg-[#F8F7FF] px-3 py-2 text-xs font-semibold text-[#0F172A]"
+                      className="rounded-xl border border-indigo-200 bg-[#F8F7FF] px-3 py-2 text-xs font-semibold text-[#121633]"
                     >
                       {compareOptions.map((opt) => (
                         <option key={opt.id} value={opt.id}>
@@ -1125,7 +1462,7 @@ export function StudioPage() {
                     </span>
                   </div>
 
-                  <pre className="flex-1 min-h-[260px] max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-2xl bg-[#FAF8FF] border border-indigo-100 p-4 text-xs font-mono leading-relaxed text-[#0F172A]">
+                  <pre className="flex-1 min-h-[240px] max-h-[380px] overflow-y-auto whitespace-pre-wrap rounded-2xl bg-[#FAF8FF] border border-indigo-100 p-4 text-xs font-mono leading-relaxed text-[#121633]">
                     {pane.item.promptText}
                   </pre>
 
@@ -1136,7 +1473,7 @@ export function StudioPage() {
                         setIsManualEdit(true);
                         setEditedOutput(pane.item.promptText);
                         setShowCompareModal(false);
-                        flashStatus(`Applied "${pane.item.name}" to Studio editor.`);
+                        flashStatus(`Applied "${pane.item.name}" to Result.`);
                       }}
                       className="px-3.5 py-2 rounded-xl pc-gradient-cta text-white text-xs font-semibold cursor-pointer"
                     >
@@ -1148,7 +1485,7 @@ export function StudioPage() {
                         void navigator.clipboard.writeText(pane.item.promptText);
                         flashStatus(`Copied "${pane.item.name}".`);
                       }}
-                      className="px-3.5 py-2 rounded-xl border border-indigo-200 text-xs font-semibold text-[#0F172A] hover:bg-[#F8F7FF] cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl border border-indigo-200 text-xs font-semibold text-[#121633] hover:bg-[#F8F7FF] cursor-pointer"
                     >
                       Copy
                     </button>

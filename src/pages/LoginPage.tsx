@@ -1,9 +1,9 @@
 import React, { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Cloud, HardDrive, Loader2, ShieldCheck } from 'lucide-react';
-import { AssistantOrb } from '../components/AssistantOrb';
 import { GitHubIcon, GoogleIcon } from '../components/AuthModals';
 import { BrandMark } from '../components/BrandMark';
+import { LoadingScreen } from '../components/LoadingScreen';
 import { useAuth } from '../contexts/AuthContext';
 
 export function LoginPage() {
@@ -50,33 +50,54 @@ export function LoginPage() {
     navigate('/studio');
   };
 
+  if (redirectLoading) {
+    return (
+      <LoadingScreen
+        message={
+          activeAuthProvider === 'github'
+            ? 'Completing GitHub sign-in...'
+            : 'Completing Google sign-in...'
+        }
+      />
+    );
+  }
+
   const isGoogleLoading = (authBusy || redirectLoading) && activeAuthProvider === 'google';
   const isGitHubLoading = (authBusy || redirectLoading) && activeAuthProvider === 'github';
 
   const googleButtonLabel = isGoogleLoading
-    ? redirectLoading
-      ? 'Completing Google Sign-In...'
-      : 'Connecting to Google...'
+    ? 'Connecting to Google...'
     : 'Continue with Google';
 
   const githubButtonLabel = isGitHubLoading
-    ? redirectLoading
-      ? 'Completing GitHub Sign-In...'
-      : 'Connecting to GitHub...'
+    ? 'Connecting to GitHub...'
     : 'Continue with GitHub';
 
   return (
-    <div className="min-h-screen pc-ambient-bg flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="mb-8">
+    <div className="min-h-screen pc-hero-bg flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-32 left-1/4 w-[480px] h-[480px] rounded-full opacity-35 blur-3xl"
+        style={{ background: 'radial-gradient(circle, rgba(124, 58, 237, 0.72), transparent 70%)' }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-32 right-1/4 w-[420px] h-[420px] rounded-full opacity-25 blur-3xl"
+        style={{ background: 'radial-gradient(circle, rgba(56, 189, 248, 0.65), transparent 70%)' }}
+      />
+
+      <div className="relative z-10 mb-7">
         <Link to="/">
-          <BrandMark size="lg" />
+          <BrandMark size="lg" theme="dark" />
         </Link>
       </div>
 
-      <div className="pc-surface-elevated rounded-3xl max-w-lg w-full p-7 sm:p-10">
+      <div className="relative z-10 bg-white/97 backdrop-blur-xl rounded-3xl border border-indigo-200/80 shadow-[0_24px_70px_rgba(6,6,24,0.48)] max-w-lg w-full p-7 sm:p-10">
         <div className="flex flex-col items-center text-center">
-          <AssistantOrb size="sm" className="mb-5" />
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F172A]">
+          <div className="mb-4">
+            <BrandMark showWordmark={false} size="lg" />
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#121633]">
             Welcome to PromptCraft
           </h1>
           <p className="mt-2 text-sm text-[#4E5A74] max-w-sm leading-relaxed">
@@ -142,7 +163,7 @@ export function LoginPage() {
             type="button"
             disabled={authBusy || redirectLoading}
             onClick={handleGuest}
-            className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-white border border-indigo-200 text-[#0F172A] hover:bg-[#F7F5FF] text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-white border border-indigo-200 text-[#121633] hover:bg-[#F7F5FF] text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
           >
             Continue as Guest
             <ArrowRight className="w-4 h-4 text-[#6D28D9]" />
@@ -151,7 +172,7 @@ export function LoginPage() {
 
         <div className="mt-7 pt-6 border-t border-indigo-100 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="p-3.5 rounded-2xl bg-[#F8F7FF] border border-indigo-100/80">
-            <div className="flex items-center gap-2 font-semibold text-[#0F172A] mb-1">
+            <div className="flex items-center gap-2 font-semibold text-[#121633] mb-1">
               <Cloud className="w-4 h-4 text-[#6D28D9]" />
               Cloud Account
             </div>
@@ -160,7 +181,7 @@ export function LoginPage() {
             </p>
           </div>
           <div className="p-3.5 rounded-2xl bg-[#F8F7FF] border border-indigo-100/80">
-            <div className="flex items-center gap-2 font-semibold text-[#0F172A] mb-1">
+            <div className="flex items-center gap-2 font-semibold text-[#121633] mb-1">
               <HardDrive className="w-4 h-4 text-[#3B82F6]" />
               Guest Mode
             </div>
@@ -176,10 +197,10 @@ export function LoginPage() {
         </p>
       </div>
 
-      <div className="mt-6 flex items-center gap-5 text-xs text-[#6C7893]">
-        <Link to="/privacy" className="hover:text-[#6D28D9]">Privacy Policy</Link>
-        <Link to="/terms" className="hover:text-[#6D28D9]">Terms of Use</Link>
-        <Link to="/help" className="hover:text-[#6D28D9]">Help</Link>
+      <div className="relative z-10 mt-6 flex items-center gap-5 text-xs text-[#B8BFE4]">
+        <Link to="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
+        <Link to="/terms" className="hover:text-white transition-colors">Terms & Conditions</Link>
+        <Link to="/help" className="hover:text-white transition-colors">Help</Link>
       </div>
     </div>
   );

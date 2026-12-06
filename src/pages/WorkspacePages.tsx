@@ -68,7 +68,7 @@ function AuthRequiredGate({ title, description }: { title: string; description: 
         <div className="w-12 h-12 rounded-2xl bg-[#EFE9FF] text-[#6D28D9] flex items-center justify-center mx-auto mb-4">
           <LogIn className="w-6 h-6" />
         </div>
-        <h2 className="font-display text-xl font-bold text-[#0F172A] mb-2">{title} requires Google Sign-In</h2>
+        <h2 className="font-display text-xl font-bold text-[#121633] mb-2">{title} requires Sign-In</h2>
         <p className="text-sm text-[#4E5A74] leading-relaxed mb-6">{description}</p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
@@ -76,7 +76,7 @@ function AuthRequiredGate({ title, description }: { title: string; description: 
             onClick={() => openLoginPrompt(description)}
             className="px-5 py-2.5 rounded-xl pc-gradient-cta text-white text-sm font-semibold cursor-pointer"
           >
-            Continue with Google
+            Sign In Free
           </button>
           <Link
             to="/studio"
@@ -93,10 +93,11 @@ function AuthRequiredGate({ title, description }: { title: string; description: 
 // ---------------------------------------------------------------------------
 // /my-prompts
 // ---------------------------------------------------------------------------
-export function MyPromptsPage() {
+export function MyPromptsPage({ mode = 'my-prompts' }: { mode?: 'my-prompts' | 'saved' }) {
   const { user } = useAuth();
   const { categories } = useCatalog();
   const navigate = useNavigate();
+  const pageTitle = mode === 'saved' ? 'Saved Prompts' : 'My Prompts';
 
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
   const [folders, setFolders] = useState<PromptFolder[]>([]);
@@ -141,8 +142,8 @@ export function MyPromptsPage() {
   if (!user) {
     return (
       <AuthRequiredGate
-        title="My Saved Prompts"
-        description="Sign in with Google to save, edit, organize, duplicate, and sync your prompts in your private cloud library."
+        title={pageTitle}
+        description="Sign in with Google or GitHub to save, edit, organize, duplicate, and sync your prompts in your private cloud library."
       />
     );
   }
@@ -245,7 +246,7 @@ export function MyPromptsPage() {
 
   return (
     <AppShell
-      title="My Saved Prompts"
+      title={pageTitle}
       subtitle={`${prompts.length} prompt${prompts.length === 1 ? '' : 's'} stored in Cloud Firestore`}
       actions={
         <div className="flex items-center gap-2">
